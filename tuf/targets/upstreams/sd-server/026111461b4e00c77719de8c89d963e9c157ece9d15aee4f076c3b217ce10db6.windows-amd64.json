@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "461753632",
+      "tag": "master-1154-3d0df00",
+      "published_at": "2026-11-28T18:04:31Z",
+      "payloads": [
+        {
+          "name": "sd-master-3d0df00-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1154-3d0df00/sd-master-3d0df00-bin-win-cpu-x64.zip",
+          "length": 19140921,
+          "sha256": "d0e72f55010c233624710cce14687c1ef1a4ed22fe35b4d0b086b2b015b34a78"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "461753632",
+      "tag": "master-1154-3d0df00",
+      "published_at": "2026-11-28T18:04:31Z",
+      "payloads": [
+        {
+          "name": "sd-master-3d0df00-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1154-3d0df00/sd-master-3d0df00-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "length": 30975929,
+          "sha256": "a8b008b051b4046b24c787826b1d40952a359c58499b25309abde6b9521a4037"
+        }
+      ]
+    }
+  ]
+}
