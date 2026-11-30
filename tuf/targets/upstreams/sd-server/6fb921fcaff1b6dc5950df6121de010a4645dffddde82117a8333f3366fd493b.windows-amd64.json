@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "462545706",
+      "tag": "master-1158-b3319c0",
+      "published_at": "2026-11-29T17:53:27Z",
+      "payloads": [
+        {
+          "name": "sd-master-b3319c0-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1158-b3319c0/sd-master-b3319c0-bin-win-cpu-x64.zip",
+          "length": 19139978,
+          "sha256": "100ddf7399cdd90df16b1d257ff71febaad041583c05df673f6234c52994e74d"
+        }
+      ]
+    }
+  ]
+}

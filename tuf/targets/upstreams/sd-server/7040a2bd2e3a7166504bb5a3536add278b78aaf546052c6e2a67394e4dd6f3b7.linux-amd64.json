@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "462545706",
+      "tag": "master-1158-b3319c0",
+      "published_at": "2026-11-29T17:53:27Z",
+      "payloads": [
+        {
+          "name": "sd-master-b3319c0-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1158-b3319c0/sd-master-b3319c0-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "length": 30978459,
+          "sha256": "bc1c7a8929de9afd98b87655db44b1f40c1719af8322c4f7c1a85169669d1da7"
+        }
+      ]
+    }
+  ]
+}
