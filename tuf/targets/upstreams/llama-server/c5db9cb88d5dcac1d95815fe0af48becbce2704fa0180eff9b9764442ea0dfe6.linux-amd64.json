@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "releases": [
+    {
+      "id": "465374767",
+      "tag": "b12904",
+      "published_at": "2026-12-01T20:13:09Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b12904-bin-ubuntu-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12904/llama-b12904-bin-ubuntu-x64.tar.gz",
+          "length": 23667261,
+          "sha256": "dfd0b9b20996157d7a783b2bbe54462fdeb6544de0136769f931f05cd1cbfa65"
+        }
+      ]
+    }
+  ]
+}

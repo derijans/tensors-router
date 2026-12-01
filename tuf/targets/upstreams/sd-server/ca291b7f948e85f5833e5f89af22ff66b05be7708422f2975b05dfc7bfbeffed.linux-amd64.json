@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "465332879",
+      "tag": "master-1171-f93d45b",
+      "published_at": "2026-12-01T19:44:01Z",
+      "payloads": [
+        {
+          "name": "sd-master-f93d45b-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/sd-master-f93d45b-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "length": 31668020,
+          "sha256": "5de9be3cd6375f122d72890110d848db69757d798b20b75c9c1c80c6d5910ab4"
+        }
+      ]
+    }
+  ]
+}
