@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "466645287",
+      "tag": "master-1173-95bb623",
+      "published_at": "2026-12-02T17:14:33Z",
+      "payloads": [
+        {
+          "name": "sd-master-95bb623-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1173-95bb623/sd-master-95bb623-bin-win-cpu-x64.zip",
+          "length": 19133970,
+          "sha256": "e0cabf6defd59998c0a630158b194e84baf2609eb87e087e54e1f3bebc5a0ba5"
+        }
+      ]
+    }
+  ]
+}

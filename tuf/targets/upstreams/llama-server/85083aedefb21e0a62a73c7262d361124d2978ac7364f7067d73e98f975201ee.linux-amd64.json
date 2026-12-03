@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "releases": [
+    {
+      "id": "467152097",
+      "tag": "b12936",
+      "published_at": "2026-12-03T02:03:23Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b12936-bin-ubuntu-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12936/llama-b12936-bin-ubuntu-x64.tar.gz",
+          "length": 23750203,
+          "sha256": "b5dab421285f0c10ef58a51b22454bc367026c64085bb16ffb1274f44fd7f673"
+        }
+      ]
+    }
+  ]
+}
