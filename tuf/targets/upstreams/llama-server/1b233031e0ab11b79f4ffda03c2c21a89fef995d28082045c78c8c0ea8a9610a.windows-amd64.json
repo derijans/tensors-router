@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "releases": [
+    {
+      "id": "470241524",
+      "tag": "b13005",
+      "published_at": "2026-12-05T10:54:55Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13005-bin-win-cpu-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13005/llama-b13005-bin-win-cpu-x64.zip",
+          "length": 25610692,
+          "sha256": "f423649f6afd938946296d2bf6d58bff5a4979f2e4a5ced1ac1932b43a7709b0"
+        }
+      ]
+    }
+  ]
+}

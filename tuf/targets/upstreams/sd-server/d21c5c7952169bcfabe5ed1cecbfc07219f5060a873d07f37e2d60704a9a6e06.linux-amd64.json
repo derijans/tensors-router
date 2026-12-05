@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "469650601",
+      "tag": "master-1195-f036d77",
+      "published_at": "2026-12-04T19:59:34Z",
+      "payloads": [
+        {
+          "name": "sd-master-f036d77-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1195-f036d77/sd-master-f036d77-bin-Linux-Ubuntu-26.04-x86_64.zip",
+          "length": 37628296,
+          "sha256": "2c8dc4f5484a65fd569d32bc498701abb46653d03d7c0093bcb6d7c1edb5d375"
+        }
+      ]
+    }
+  ]
+}
