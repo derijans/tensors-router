@@ -4,14 +4,14 @@
   "releases": [
     {
       "id": "469277909",
-      "tag": "v1.126",
+      "tag": "v1.126.1",
       "published_at": "2026-12-04T16:14:02Z",
       "payloads": [
         {
           "name": "koboldcpp-linux-x64-nocuda",
-          "url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.126/koboldcpp-linux-x64-nocuda",
-          "length": 109633936,
-          "sha256": "d26b4620cec2887bec20e33adf9b197332726c23fe6df4ae87b73223f7850223"
+          "url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.126.1/koboldcpp-linux-x64-nocuda",
+          "length": 109640496,
+          "sha256": "8d4965038faf8a9244c68370f1cc4cd3642053ed5502e3675bd97eb10d4acfe8"
         }
       ]
     }

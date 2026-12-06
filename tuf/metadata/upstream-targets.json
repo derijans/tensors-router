@@ -2,47 +2,47 @@
 	"signatures": [
 		{
 			"keyid": "5a226ee87c683f7fb870630783d02dc82f5d46a047aaf9d54e22282771bdc4a2",
-			"sig": "e0b0f301ae129012a03485202fe5bbac4b22d1dcafd9d919a6611222ec5084f4e466ff30030d917f6dd925bfe162c39cba8f16ae3f3679a0ae076cd724794c06"
+			"sig": "2b0aa2cedbd348495d90ab1bbc5762230a32f9924144840854a799ffbe29f219dcb045e91d708de73c71be4d2d02598aa5ab5d865ff6d12cbfc379d31dfc7205"
 		}
 	],
 	"signed": {
 		"_type": "targets",
-		"expires": "2027-01-05T11:54:29.460916075Z",
+		"expires": "2027-01-06T11:51:14.100045779Z",
 		"spec_version": "1.0.31",
 		"targets": {
 			"upstreams/koboldcpp/linux-amd64.json": {
 				"hashes": {
-					"sha256": "9a86538cad66c6a5218e003d053e1cb044a0fef9d79073e982cefc8b5ba5ad1a"
+					"sha256": "6ec90848060b3bf776b70d93a1a291784891830435c179959051e833288eedc4"
 				},
-				"length": 527
+				"length": 531
 			},
 			"upstreams/koboldcpp/windows-amd64.json": {
 				"hashes": {
-					"sha256": "6498e0ccf4f2a963df7d5fd2382c91d44e703e2993f8649589f7d79d2e1e84aa"
+					"sha256": "744b04cb287982f7d8a87c1515cd59471ad6a946b800828bfb105d5b3253db2f"
 				},
-				"length": 501
+				"length": 505
 			},
 			"upstreams/llama-server/linux-amd64.json": {
 				"hashes": {
-					"sha256": "89fd2cc77946e8410e0ff73e89173e23a93036dd9b41d27d38b683c65bd627d9"
+					"sha256": "3de40c29cc137a022a7ad2f2791c3d022801e11910f1faaaf92e0484ba955d59"
 				},
 				"length": 566
 			},
 			"upstreams/llama-server/windows-amd64.json": {
 				"hashes": {
-					"sha256": "1b233031e0ab11b79f4ffda03c2c21a89fef995d28082045c78c8c0ea8a9610a"
+					"sha256": "deb47d308d9e7c0e4a127f7da48fad246894308985fc717b003b2cb0716a7613"
 				},
 				"length": 562
 			},
 			"upstreams/sd-server/linux-amd64.json": {
 				"hashes": {
-					"sha256": "d21c5c7952169bcfabe5ed1cecbfc07219f5060a873d07f37e2d60704a9a6e06"
+					"sha256": "0bc35f72f04c4c8a96e613dc50fc564dc4b87070fb164c58b8c2d8a1abda16ae"
 				},
 				"length": 618
 			},
 			"upstreams/sd-server/windows-amd64.json": {
 				"hashes": {
-					"sha256": "dca799207f43ce6d3bcae06b84128f05d695762f59143ef02f7ad642273958aa"
+					"sha256": "b7ba198ddf2aeb304155d11b32a3addcad18eb571e68de8d5d6166422653e40f"
 				},
 				"length": 590
 			},
@@ -59,6 +59,6 @@
 				"length": 511
 			}
 		},
-		"version": 113
+		"version": 114
 	}
 }
