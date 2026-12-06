@@ -45,7 +45,8 @@ func Stop(ctx context.Context, cmd *exec.Cmd, waitDone <-chan error, gracePeriod
 		_ = Kill(cmd)
 		waitAfterKill(waitDone, forceWait)
 		return nil
-	case <-waitDone:
+	case stoppedProcessExitStatus := <-waitDone:
+		_ = stoppedProcessExitStatus
 		return nil
 	}
 }
@@ -66,7 +67,8 @@ func waitAfterKill(waitDone <-chan error, forceWait time.Duration) {
 	timer := time.NewTimer(forceWait)
 	defer timer.Stop()
 	select {
-	case <-waitDone:
+	case stoppedProcessExitStatus := <-waitDone:
+		_ = stoppedProcessExitStatus
 	case <-timer.C:
 	}
 }

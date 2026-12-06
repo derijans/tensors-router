@@ -4,7 +4,7 @@ Thanks for helping. This page covers building, testing, and sending changes. [do
 
 ## Build
 
-You need Go (the version in `go.mod`) and Node.js 24.
+You need Go (the version in `go.mod`) and Node.js 26.
 
 ```bash
 cd webui && npm ci && cd ..
@@ -19,10 +19,10 @@ Run the same checks as CI before you open a pull request:
 
 ```bash
 cd webui && npm run check && cd ..
-go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2 run ./...
+go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run ./...
 go test ./...
 go test -race ./internal/routerstore ./internal/recipes ./internal/benchmark ./internal/catalog ./internal/proxy ./internal/vllm ./internal/portalloc ./internal/backendendpoint ./internal/native ./internal/kobold ./internal/transportbody ./internal/cluster ./internal/auth
-go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 ```
 
 Run one test:

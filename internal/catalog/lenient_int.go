@@ -10,28 +10,34 @@ import (
 type LenientInt int
 
 func (value *LenientInt) UnmarshalJSON(raw []byte) error {
-	var number int
-	if err := json.Unmarshal(raw, &number); err == nil {
-		*value = LenientInt(number)
-		return nil
-	}
-	var quoted string
-	if err := json.Unmarshal(raw, &quoted); err != nil {
-		return notAWholeNumber(string(raw))
-	}
-	trimmed := strings.TrimSpace(quoted)
-	if trimmed == "" {
-		*value = 0
-		return nil
-	}
-	parsed, err := strconv.Atoi(trimmed)
+	parsed, err := parseLenientInt(raw)
 	if err != nil {
-		return notAWholeNumber("string " + strconv.Quote(quoted))
+		return err
 	}
-	*value = LenientInt(parsed)
+	*value = parsed
 	return nil
 }
 
-func notAWholeNumber(value string) error {
+func parseLenientInt(raw []byte) (LenientInt, *json.UnmarshalTypeError) {
+	var number int
+	if err := json.Unmarshal(raw, &number); err == nil {
+		return LenientInt(number), nil
+	}
+	var quoted string
+	if err := json.Unmarshal(raw, &quoted); err != nil {
+		return 0, notAWholeNumber(string(raw))
+	}
+	trimmed := strings.TrimSpace(quoted)
+	if trimmed == "" {
+		return 0, nil
+	}
+	parsed, err := strconv.Atoi(trimmed)
+	if err != nil {
+		return 0, notAWholeNumber("string " + strconv.Quote(quoted))
+	}
+	return LenientInt(parsed), nil
+}
+
+func notAWholeNumber(value string) *json.UnmarshalTypeError {
 	return &json.UnmarshalTypeError{Value: value, Type: reflect.TypeFor[int]()}
 }

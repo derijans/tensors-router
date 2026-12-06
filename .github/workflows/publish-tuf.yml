@@ -16,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     environment: tuf-publication
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: tuf-metadata
           path: published
-      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: go.mod
       - name: Authorize vLLM profile evidence run
@@ -42,7 +42,7 @@ jobs:
             .tmp/vllm-evidence-run.json >/dev/null
       - name: Download vLLM profile evidence
         if: inputs.vllm_evidence_run_id != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: vllm-runtime-profile-evidence
           path: .tmp/vllm-runtime-profile-evidence

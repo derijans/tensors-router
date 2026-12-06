@@ -1,4 +1,4 @@
-FROM node:24-alpine@sha256:a0b9bf06e4e6193cf7a0f58816cc935ff8c2a908f81e6f1a95432d679c54fbfd AS web-assets
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS web-assets
 WORKDIR /source
 COPY webui/package.json webui/package-lock.json ./webui/
 RUN npm --prefix webui ci
@@ -6,7 +6,7 @@ COPY webui ./webui
 COPY internal/webui/assets ./internal/webui/assets
 RUN npm --prefix webui run build
 
-FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS go-builder-musl
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go-builder-musl
 WORKDIR /source
 RUN apk add --no-cache ca-certificates git
 COPY go.mod go.sum ./
@@ -27,7 +27,7 @@ RUN for binary in tensors-router tensor-router-webui tensor-router-downloader; d
 
 FROM ghcr.io/astral-sh/uv@sha256:606e70c71c852d03f611b1e56a195d08648507018a7057fab82c4974c4eae105 AS uv-bootstrap
 
-FROM golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 AS go-builder-glibc
+FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-builder-glibc
 WORKDIR /source
 COPY go.mod go.sum ./
 RUN go mod download
