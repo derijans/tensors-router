@@ -44,9 +44,9 @@ vllm:
   # unverified_vllm_version pins the exact release; empty installs latest, which is
   # unpinned even by version. unverified_python_version defaults to 3.12 when empty.
   # unverified_extra_index_url reaches a CUDA/ROCm-specific torch wheel index.
-  unverified_vllm_version: "0.30.0"
+  unverified_vllm_version: "0.34.0"
   unverified_python_version: "3.12"
-  unverified_extra_index_url: "https://download.pytorch.org/whl/cu129"
+  unverified_extra_index_url: "https://download.pytorch.org/whl/cu130"
 ```
 
 The active tier is reported as `manifest_trust` on the vLLM state and logged as a warning whenever it is not `tuf`. Publishing a reviewed bundle under `tuf/profile-evidence/` is what moves a platform to the `tuf` tier.
@@ -57,9 +57,9 @@ Initialization is the same everywhere: set the options above, open the node in t
 
 | Host | Works | Notes |
 | --- | --- | --- |
-| CUDA | Yes | PyPI vLLM wheels are CUDA builds. Point `unverified_extra_index_url` at the torch index matching your driver, for example `https://download.pytorch.org/whl/cu129`. |
+| CUDA | Yes | PyPI vLLM wheels are CUDA 13.0 builds from 0.33.0; the NVIDIA driver must support CUDA 13.0. Point `unverified_extra_index_url` at the matching torch index, for example `https://download.pytorch.org/whl/cu130`. |
 | CPU | Yes for import; serving depends on the release | The published wheels are built for CUDA, so a CPU-only host can install and import but may not serve. |
-| ROCm | **No** | vLLM publishes no ROCm wheels, on PyPI or in AMD's ROCm wheel index. |
+| ROCm | **No** | Upstream publishes ROCm 10.0 wheels on `https://wheels.vllm.ai/rocm/<version>/rocm100` (ROCm 7.2 was dropped in 0.34.0), never on PyPI. The router has not tested that index; the OCI route with a ROCm vendor image stays the supported path. |
 
 On ROCm the resolver has no good answer. Left on uv's default index strategy it cannot satisfy the dependency graph at all; widened, it silently prefers PyPI's newer **CUDA** torch and produces a complete, importable, entirely unusable stack. The smoke test therefore inspects the resolved torch build and fails with an explanation rather than letting a mismatched install look successful:
 
@@ -125,7 +125,8 @@ Set `backend_mode` and a `vllm` section in the `.kcpps` file:
       "data_parallel_size": 1,
       "max_number_sequences": 64,
       "max_num_active_seqs": 32,
-      "enable_chunked_prefill": true
+      "enable_chunked_prefill": true,
+      "enable_extensible_kv_cache": false
     },
     "serve_args": [],
     "trust_remote_code": false,
@@ -135,7 +136,13 @@ Set `backend_mode` and a `vllm` section in the `.kcpps` file:
 }
 ```
 
-`runner` selects the lazy generation, pooling, or speech runtime. The local snapshot path and normalized tree digest identify immutable Hugging Face snapshot contents. Served names and static adapters become catalog aliases without changing snapshot identity.
+`runner` selects the lazy generation, pooling, or speech runtime. It accepts `generate`, `pooling` and `transcription`, or is left empty. `transcription` keeps the model on the voice lane and launches the upstream generate runner (`--runner generate`), because vLLM has no transcription runner.
+
+`task` refines the lane. Generation tasks are `generate`, `generation`, `text`, `chat`, `multimodal` and `generative_scoring`. Pooling tasks are `embed`, `embedding`, `embeddings`, `classify`, `classification`, `score`, `scoring`, `reward`, `rerank`, `pooling`, `token_embed` and `token_classify`. Speech tasks are `speech`, `transcription`, `translation` and `realtime`. Use `token_embed` and `token_classify` with `runner: pooling`. A `token_embed` model serves token embeddings on `/v1/embeddings` only, not on `/v2/embed`, and needs vLLM 0.33.0. Every pooling task is served on `/pooling`.
+
+The settings map to `vllm serve` options. `enable_chunked_prefill` emits `--enable-chunked-prefill` or `--no-enable-chunked-prefill`. `enable_extensible_kv_cache` emits `--enable-extensible-kv-cache` or `--no-enable-extensible-kv-cache` and needs vLLM 0.34.0; older releases exit on the unknown flag. When a boolean setting is left out, the router emits nothing and vLLM keeps its default. From 0.34.0 an unset `gpu_memory_utilization` means 1.0 with the extensible KV cache, sized from the memory free after warmup. When an image or voice lane shares the GPU and loads after the vLLM runtime, set `gpu_memory_utilization` or `enable_extensible_kv_cache: false`.
+
+The local snapshot path and normalized tree digest identify immutable Hugging Face snapshot contents. Served names and static adapters become catalog aliases without changing snapshot identity.
 
 The companion launches each runtime with `vllm serve`, as `python -I -m vllm.entrypoints.cli.main serve <snapshot path>`, bound to its private Unix-domain socket and pinned to one API server process. The deprecated `vllm.entrypoints.openai.api_server` module is no longer used, so the runtime needs a vLLM release that ships the `vllm serve` CLI module (0.7.3 or newer; `--runner` raises the practical floor further).
 
@@ -147,9 +154,28 @@ Typed settings cover common controls. Ordered `serve_args` retain upstream featu
 
 Remote code, per-request multimodal processor arguments (`trust_request_mm_kwargs`, vLLM 0.31 and newer) and external tool servers default to disabled. Both the router configuration and model configuration must explicitly enable their respective use; `--trust-remote-code` and `--trust-request-mm-kwargs` are also rejected in `serve_args`, so the typed fields are the only way to set them. Tool servers use explicit `host:port` entries; URLs, credentials, paths, queries, and comma injection are rejected.
 
+### Decision models
+
+The router detects a vLLM decision model from its snapshot. It reads `architectures[0]` from the snapshot's `config.json`; a snapshot with `decision_config.json` counts as Decision 3.0. The architecture picks an upstream read strategy, and the model is a decision model only when the strategy's task family matches the configuration's `runner` and `task`. The model list reports it under `capabilities.decisions` as `{type, generates_text}`.
+
+| Architecture | `decision_type` | Runner | Generates text |
+| --- | --- | --- | --- |
+| `Qwen3ForCausalLM`, `Qwen3_5ForConditionalGeneration`, `Qwen3_5MoeForConditionalGeneration`, `Gemma4ForCausalLM`, `Gemma4ForConditionalGeneration`, `Gemma4UnifiedForConditionalGeneration` | `next-token` | generation | yes |
+| `Lfm2VlForConditionalGeneration` (Liquid d1) | `liquid` | generation | yes |
+| `DiffusionGemmaForBlockDiffusion` | `diffusion-canvas` | generation | yes |
+| `ClefOmniForJointSchema` | `joint-schema` | `pooling`, `task: token_classify` | no |
+| `ClefFlashForJointSchema` | `clef-flash` | `pooling`, `task: token_classify` | no |
+| Decision 3.0 (`decision_config.json`) | `d3` | `pooling` | no |
+
+`next-token` needs log probabilities. When `serve_args` set `--logprobs-mode raw_logits` or `processed_logits`, the model is not a decision model. Gemma 4, Clef-Flash and Decision 3.0 readouts need vLLM 0.33.0.
+
+`decision_type` at the top level of the `.kcpps` file overrides detection: `auto` (or empty) reads the snapshot, `none` turns decision support off, and one of the ids in the table forces that strategy without reading the snapshot. A forced strategy whose task family does not match the runner is ignored. Any other value marks the configuration as failed in the model list, and the cook rejects it with `unknown_decision_type`.
+
+vLLM cannot serve JevK5 (`Qwen3_5ForCausalLM` has no read strategy), Valen-Decision 1.5 and the Gemma 4 Open-Jev variant (remote-code architectures vLLM does not register), or the GGUF-only Winnow E4B. Use their GGUF files with llama.cpp.
+
 ## API boundary
 
-Stable vLLM online-serving inference is exposed through the router's inference authentication: OpenAI Completions, Chat, Chat Batch, Responses, Embeddings, Transcriptions, Translations, Realtime transcription, Anthropic Messages and token counting, Cohere Embed and Rerank, Classification, Score, Pooling, Generative Scoring, SageMaker invocation, tokenize, and detokenize.
+Stable vLLM online-serving inference is exposed through the router's inference authentication: OpenAI Completions, Chat, Chat Batch, Responses, Embeddings, Transcriptions, Translations, Realtime transcription, Anthropic Messages and token counting, Cohere Embed and Rerank, Classification, Score, Pooling, Generative Scoring, SageMaker invocation, tokenize, detokenize, and, for decision models, `/v1/systemone` and `/v1/decisions` ([Decision APIs](API-Reference.md#decision-apis)).
 
 Prompt render previews are exposed the same way for generation models: `POST /v1/messages/render`, `POST /v1/responses/render`, and `POST /cohere/v2/chat/render`. They return the tokenized prompt without running generation and need `--enable-scale-out` in the model's `serve_args` on vLLM 0.30 or newer; without it vLLM answers `404`.
 

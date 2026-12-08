@@ -71,7 +71,7 @@ Each publication run must perform these operations in order:
 
 1. Query the allowlisted upstream repositories for eligible releases and resolve immutable asset URLs.
 2. Download every selected payload without using a digest supplied by the release API as the sole verification source.
-3. Record the exact repository, release ID, tag, asset URL, byte length, and independently computed SHA-256 in the platform manifest under `upstreams/<backend>/<os>-<arch>.json`.
+3. Record the exact repository, release ID, tag, asset URL, byte length, and independently computed SHA-256 in the platform manifest under `upstreams/<backend>/<os>-<arch>.json`. Record `prerelease_channel` when the source tracks an upstream that ships binaries only as prereleases.
 4. Increment delegated targets and snapshot versions, renew their expirations, and sign them with the online role.
 5. Increment and sign timestamp metadata only after the snapshot and all referenced target files are ready.
 6. Publish versioned metadata and targets first, then publish timestamp metadata last.

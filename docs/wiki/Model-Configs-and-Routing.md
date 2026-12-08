@@ -24,6 +24,10 @@ The router parses the fields needed for discovery, capability classification, ba
 - Combined text and image configurations expose both capabilities.
 - Voice configurations can contain transcription or speech components.
 - Music configurations contain the model components required by the backend music endpoint.
+- Decision configurations hold a native llama.cpp decision GGUF. The router detects them from the GGUF key `<general.architecture>.decision.type` and serves them on `POST /v1/systemone` (see [API Reference](API-Reference#decision-apis)). An unknown type in the GGUF counts as a plain text model, as it does upstream. Only `granite-switch` also generates text; every other decision type is refused on chat, completion, and embedding routes.
+- `decision_type` overrides detection: `auto` (or empty) reads the GGUF, `none` turns decision support off, and one of the upstream types (`openjev`, `lev`, `kev`, `nimble`, `laya`, `clef`, `pplx-decider`, `vllm-decision2`, `vllm-d3`, `lfm2-d1`, `lfm2-d1-omni`, `granite-switch`, `h2o-lightning`, `openbmb-minicpm-ocr-jev`, `lfm3-d1`, `lfm3-d1-omni`, `cloudflare-clef-omni`) forces it without reading the GGUF. Any other value marks the configuration as failed in the model list, and the cook rejects it with `unknown_decision_type`.
+- vLLM decision models are detected from the snapshot's `config.json` architecture (or `decision_config.json` for Decision 3.0). With `backend_mode: vllm`, `decision_type` takes the vLLM ids `next-token`, `liquid`, `diffusion-canvas`, `joint-schema`, `clef-flash`, and `d3` instead of the llama.cpp types; see [vLLM](vLLM#decision-models).
+- llama-server keeps the prompt cache off for decision models unless `cache_ram` is set. `laya`, `clef`, `cloudflare-clef-omni`, `vllm-d3`, `lfm2-d1-omni`, `lfm3-d1`, and `lfm3-d1-omni` need `ubatchsize` large enough for the whole prompt. Image and audio questions need `mmproj`.
 
 Image IDs combine the configuration name and diffusion model file stem. A combined KoboldCpp image ID is advertised only while that combined configuration is active. Split-mode lanes can advertise the image component without loading the text component.
 
@@ -139,13 +143,12 @@ llama.cpp keeps reasoning from earlier assistant turns by default (`preserve_rea
 
 **Load-time effect:** Variants that differ only in `gendefaults` (for example an instruct and a thinking profile with different temperatures) share one loaded runtime, on both KoboldCpp and llama.cpp.
 
-With `models.inject_request_defaults` on (the default), the router adds a config's `gendefaults` to each generation request instead of leaving them to KoboldCpp. It follows KoboldCpp's rule: a field the client sent is kept, and a field the client left out is filled in. With `gendefaultsoverwrite: true` the configured value always wins. `gendefaults` may be a JSON object or a string holding one; a value KoboldCpp could not parse is ignored, as KoboldCpp ignores it.
+With `models.inject_request_defaults` on (the default), the router adds a config's `gendefaults` to each generation request instead of leaving them to KoboldCpp. It follows KoboldCpp's rule: a field the client sent is kept, and a field the client left out is filled in. With `gendefaultsoverwrite: true` the configured value always wins. `gendefaults` may be a JSON object or a string holding one; a value KoboldCpp could not parse is ignored, as KoboldCpp ignores it. On KoboldCpp, the Ollama `options` keys `num_predict`, `num_ctx`, `temperature`, `top_k`, `top_p`, `seed` and `stop` that a client sends win even with `gendefaultsoverwrite: true`, as in KoboldCpp itself (`/api/generate` always, `/api/chat` from KoboldCpp v1.126).
 
 | Request | Where the defaults go |
 | --- | --- |
 | `/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, `/api/v1/generate`, `/api/extra/generate/stream` | Top level of the body |
-| `/api/chat` (Ollama) | Top level of the body on KoboldCpp, the `options` object elsewhere |
-| `/api/generate` (Ollama) | The `options` object |
+| `/api/chat` and `/api/generate` (Ollama) | Top level of the body on KoboldCpp, the `options` object elsewhere |
 
 KoboldCpp receives the config's own field names. llama.cpp and the Ollama `options` object receive llama.cpp names: `rep_pen` and `repetition_penalty` become `repeat_penalty` (the largest value wins, as in KoboldCpp), `rep_pen_range` becomes `repeat_last_n`, and `typical` becomes `typical_p`. An explicit llama.cpp name in `gendefaults` wins over its KoboldCpp spelling. Fields llama.cpp does not know are passed on and ignored by it. vLLM configs get no injected defaults.
 

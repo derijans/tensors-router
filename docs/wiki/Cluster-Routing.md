@@ -18,6 +18,8 @@ Slaves register their snapshots with the master at startup and on the synchroniz
 
 On the local node, text, embedding, multimodal, speech, and music routes use text-side readiness. Image and video routes use image-side readiness. Split transcription uses Whisper `/health`; Kobold capability checks cover its shared process. A local model is selected only when its required lane is available. Remote nodes are tracked by whole-node health, not per lane.
 
+`POST /sdapi/v1/interrupt` on a master also reaches every node that holds an image model, over the cluster-token route `POST /router/v1/node/image/interrupt`. A node that does not answer, or an older node without that route, is logged and does not change the `{}` answer.
+
 Selector-less STT scheduling uses authenticated runtime status from current nodes. It prefers a loaded local STT configuration, then a loaded healthy remote configuration with the shortest whole-node active-plus-queued workload, then a wholly idle capable node. If every node is busy, the master queues locally when compatible, otherwise it chooses the shortest remote whole-node queue. Equal candidates rotate round-robin, and the selected route is reserved before its configuration can load. Nodes without runtime-status support remain available for explicit-model requests but do not participate in automatic selection.
 
 ## Backlog lending
@@ -305,6 +307,8 @@ Cluster records contain public and local IDs, node identity, source, configurati
 Models with the same public ID and identical hashes are presented as one model. When hashes differ, the master adds a stable numeric suffix to the conflicting public ID.
 
 Before forwarding, the master replaces the public ID with the selected slave's local ID. It rewrites model IDs in supported responses back to the public value.
+
+A node reports decision support in `capabilities.decisions` (`{type, generates_text}`). The master routes `POST /v1/systemone` only to models that carry it, so nodes on router versions that predate decision support are never chosen for decision requests. A request without `model` picks among decision models across the cluster as described in [API Reference](API-Reference#decision-apis), and the master inserts the node-local ID before forwarding.
 
 ## Asset handling
 

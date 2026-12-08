@@ -23,6 +23,8 @@ An interface appears only when the model catalog contains at least one compatibl
 | `llama_sdcpp` | sd-server UI | Image model | `/router/webuis/sdcpp/` |
 | `llama_sdcpp` | whisper-server UI | Whisper model | `/router/webuis/whispercpp/` |
 
+llama.cpp renamed the llama-server UI to Llama Chat in `b12451`. Its background shell tasks (`/tools/tasks*`, `b12901`) and `/models/sse` work through `/router/webuis/llama/` when the model config enables llama tools (`agent`, `tools_runtime`). The router does not expose them on its public API.
+
 Text-side compatibility includes text, embedding, and multimodal configurations. KoboldCpp voice configurations are also included in its text-side catalog.
 
 The backend binary must contain the named interface. The router catalog cannot add an interface that is absent from the selected backend build.

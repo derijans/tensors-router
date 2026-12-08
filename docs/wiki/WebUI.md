@@ -64,6 +64,8 @@ Generation speed is measured over the decode window, between the first and the l
 
 **Vectors** counts the embeddings a request returned. The count survives responses larger than the observed body limit, and so do the usage fields of such a response.
 
+**Decisions** is the lane for decision requests (`/v1/systemone`), drawn in orange. Decision models report input tokens and no output tokens, so a decision row shows input tokens only. Loading a decision-only configuration counts toward the Decisions lane as well.
+
 ## Lending
 
 The Lending tab shows how owners lend queued work to linked helpers:

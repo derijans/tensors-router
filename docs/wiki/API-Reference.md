@@ -4,6 +4,8 @@ The router selects a `.kcpps` configuration and forwards recognized inference re
 
 Requests and responses retain streaming behavior. Server-sent event responses remain event streams.
 
+The router does not decompress request bodies. A JSON request sent with `Content-Encoding: gzip` is refused with `400` `invalid_request_error`, because the router reads the JSON before forwarding. KoboldCpp v1.125.1 accepts gzip bodies, but not through the router.
+
 ## Model discovery
 
 | Method and path | Result |
@@ -45,21 +47,50 @@ Ollama compatibility uses the official methods:
 - `GET /api/ps`
 - `GET /api/version`
 
-KoboldCpp answers `/api/generate`, `/api/chat` and `/api/embed` itself. For llama.cpp and vLLM, which have no Ollama API, the router translates them to `/v1/chat/completions` (or `/v1/completions` for `raw` generation) and `/v1/embeddings`, and turns the answer back into Ollama JSON or NDJSON. Ollama streams unless the request sets `"stream": false`. Translated fields: `messages` with `images` and `tool_calls`, `options` samplers (`num_predict` becomes `max_tokens`), `format` (`"json"` or a JSON schema), and `think`. Load-time options such as `num_ctx` and `keep_alive` are ignored; the `.kcpps` config decides them. A translated request must fit `limits.replay_buffer_mb`; a larger one is refused with `413`.
+KoboldCpp answers `/api/generate`, `/api/chat` and `/api/embed` itself; it reads `/api/chat` `options` from v1.126. For llama.cpp and vLLM, which have no Ollama API, the router translates them to `/v1/chat/completions` (or `/v1/completions` for `raw` generation) and `/v1/embeddings`, and turns the answer back into Ollama JSON or NDJSON. Ollama streams unless the request sets `"stream": false`. Translated fields: `messages` with `images` and `tool_calls`, `options` samplers (`num_predict` becomes `max_tokens`), `format` (`"json"` or a JSON schema), and `think`. Load-time options such as `num_ctx` and `keep_alive` are ignored; the `.kcpps` config decides them. A translated request must fit `limits.replay_buffer_mb`; a larger one is refused with `413`. KoboldCpp builds its own `/api/show` capabilities from v1.126; the router answers `/api/show` from its catalog instead.
 
 Method mismatches return `405` with `Allow`. Ollama failures use `{"error":"message"}`. Generate and chat streams are NDJSON; each successful record exposes the router-visible model ID, while error-only records pass through unchanged. `/api/tags` is synthesized from deduplicated router-visible text models, and `/api/ps` contains only loaded models on healthy nodes. Backend-local model IDs are not exposed by either response.
 
 The model-aware compatibility paths use the request model. Non-image KoboldCpp paths outside these groups are not proxied.
 
+llama-server paths outside `/v1` (such as `/props`, `/slots`, `/tools`, `/tools/tasks*` and `/models/sse`) are not proxied on the public API. They are reachable only through the llama WebUI proxy at `/router/webuis/llama/`, which needs an administrator key.
+
+## Decision APIs
+
+Decision models answer structured questions about a state instead of generating text. The router serves them on:
+
+- `POST /v1/systemone` under `backend_mode: llama_sdcpp`, for native llama.cpp decision GGUFs. It needs llama.cpp b11361 or newer.
+- `POST /v1/systemone` and `POST /v1/decisions` under `backend_mode: vllm`, for vLLM decision models (see [vLLM](vLLM.md#decision-models)). Pooling readouts (`joint-schema`, `clef-flash`, `d3`) serve `/v1/systemone` only. `/v1/decisions` needs vLLM 0.33.0. Serve `/v1/systemone` with vLLM 0.34.0 or newer: from 0.34.0 vLLM refuses a request-supplied `chat_template_kwargs.chat_template` unless the model's `serve_args` include `--trust-request-chat-template`, while older runtimes accept it. The router does not filter request chat templates itself.
+
+KoboldCpp has no decision API, so KoboldCpp configurations never serve decision routes.
+
+The `/v1/systemone` request body carries `state` (a string, object, array, or chat messages), `questions` (`{id: {type: "choice" | "score" | "noul", instructions, criteria}}`), and optional `files`, `images`, or `audio` arrays of data URLs. The response is `{model, answers, usage}`, where `usage` reports `input_tokens` and zero `output_tokens`. The router rewrites `model` to the router-visible ID in both directions and passes `answers` through unchanged. Decision routes do not stream. vLLM also accepts `instructions`, `videos`, `chat_template_kwargs`, `joint` (DiffusionGemma only), `cache_salt`, `priority`, and `request_id` on `/v1/systemone`; each answer adds `probabilities`, `confidence`, and `legend`, and the response adds `id`, `object: "structured_decision"`, `created`, and `diagnostics`.
+
+`/v1/decisions` (vLLM only) takes `model`, `input` (a string, or user messages with `input_text` parts; images are rejected), and `questions`, a list of `predicate`, `choice` (`choices`, 2 to 255) and `score` (`levels`, 2 to 10) entries, at most 64 per request. Optional fields are `safety_identifier`, `joint`, and `cache_salt`. The response is `{model, answers, usage}`: each answer has `type` and `name`, plus `probability` for a predicate or the chosen `choice` or `score` with `probabilities` and `confidence`.
+
+Errors:
+
+- The router answers `404` for a model without decision support, and for a backend without a decision route, without contacting the backend.
+- llama-server answers `400` for a malformed request and `501` for image questions without `mmproj`.
+- vLLM answers `400` for unknown fields or a malformed request.
+
+A `/v1/systemone` request without `model` picks the one loaded decision model, else the one available decision model. Several candidates return `400` `ambiguous_model_selector`; none returns `503` `backend_unavailable`. `/v1/decisions` always needs `model`, as upstream. Bodies larger than the replay buffer, such as large data-URL `files`, need the `X-Tensors-Model` header or the `model` query selector.
+
+A decision-only model is refused with `404` on `/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings`, and Ollama `/api/generate` and `/api/chat`. It is left out of `/api/tags`, `/api/ps`, text benchmarks, and guardian candidates. `granite-switch` also generates text and keeps every text route.
+
+`GET /v1/models` marks decision models with `architecture.output_modalities`: `["decisions"]`, or `["text","decisions"]` when the model also generates text. Other models have no `architecture` field.
+
+Decision routes use the inference key class.
+
 ## vLLM serving APIs
 
-The `vllm` backend allowlists stable online-serving operations for OpenAI Completions, Chat, Chat Batch, Responses, Embeddings, Transcriptions, Translations, Realtime transcription, Anthropic Messages and token counting, Cohere Embed and Rerank, Classification, Score, Pooling, Generative Scoring, SageMaker invocation, tokenize, and detokenize. Request and response bodies, multipart fields, streaming, and extra upstream parameters pass through subject to router limits and model-name rewriting.
+The `vllm` backend allowlists stable online-serving operations for OpenAI Completions, Chat, Chat Batch, Responses, Embeddings, Transcriptions, Translations, Realtime transcription, Anthropic Messages and token counting, Cohere Embed and Rerank, Classification, Score, Pooling, Generative Scoring, SageMaker invocation, tokenize, detokenize, and the decision routes `/v1/systemone` and `/v1/decisions` (see Decision APIs). Request and response bodies, multipart fields, streaming, and extra upstream parameters pass through subject to router limits and model-name rewriting.
 
 `POST /v1/messages/render`, `POST /v1/responses/render`, and `POST /cohere/v2/chat/render` return the tokenized prompt for a generation model without generating. They require a model selector and, on vLLM 0.30 or newer, `--enable-scale-out` in the model's `serve_args`.
 
-`GET`, `DELETE`, and cancel operations below `/v1/responses/{id}` follow the node and runtime that created the response. `/v1/realtime` holds its model lease for the complete WebSocket connection, including cluster forwarding.
+`GET` and cancel operations below `/v1/responses/{id}` follow the node and runtime that created the response; vLLM has no `DELETE` route for stored responses. `/v1/realtime` holds its model lease for the complete WebSocket connection, including cluster forwarding.
 
-Operational vLLM paths are separate and administrator-authenticated below `/router/v1/vllm/...`. Only health, version, load, metrics, tokenizer information, and configured dynamic LoRA or Elastic Expert Parallelism operations are reachable. Unknown operations and development, profiler, RPC, weight-transfer, sleep, offline, gRPC, Ray, native multi-node, and disaggregated surfaces are not proxied.
+Operational vLLM paths are separate and administrator-authenticated below `/router/v1/vllm/...`. Only health, version, load, metrics, tokenizer information, and configured dynamic LoRA or Elastic Expert Parallelism operations are reachable. Unknown operations and development, profiler, RPC, weight-transfer, sleep, checkpoint (`/checkpoint/*`), fault-tolerance (`/v1/fault_tolerance/*`), token-in/token-out (`/inference/v1/generate`), offline, gRPC, Ray, native multi-node, and disaggregated surfaces are not proxied.
 
 Example:
 
@@ -96,7 +127,13 @@ The router recognizes these route groups:
 - `/prompt`, `/queue`, `/history`, `/view`, `/object_info`, `/system_stats`, and `/interrupt`
 - `/history/...`, `/view/...`, `/object_info/...`, and `/upload/image...`
 
-The router itself provides model selection behavior for `/sdapi/v1/options`, refresh handling at `/sdapi/v1/refresh-checkpoints`, and discovery at `/sdapi/v1/sd-models`. Discovery requests for LoRAs, upscalers, schedulers, progress, the last KoboldCpp generation (`GET /sdapi/v1/get_last.json`, which replaced `get_last.png` in KoboldCpp v1.121), and stable-diffusion.cpp capabilities use the active image runtime when the selected backend provides them.
+The router itself provides model selection behavior for `/sdapi/v1/options`, refresh handling at `/sdapi/v1/refresh-checkpoints`, and discovery at `/sdapi/v1/sd-models`. Discovery requests for LoRAs, upscalers, schedulers, samplers (`/sdapi/v1/samplers`), latent upscale modes (`/sdapi/v1/latent-upscale-modes`), the A1111 metadata stubs (`/sdapi/v1/embeddings`, `/hypernetworks`, `/sd-modules`, `/extensions`, `/script-info`, `/scripts`), progress, the last KoboldCpp generation (`GET /sdapi/v1/get_last.json`, which replaced `get_last.png` in KoboldCpp v1.121), and stable-diffusion.cpp capabilities use the active image runtime when the selected backend provides them.
+
+`POST /sdapi/v1/interrupt` cancels generation on the loaded local image runtime and, on a cluster master, on every node holding an image model; it never loads a model and always answers `{}`. `/sdapi/v1/recovery-status` goes to the active image runtime without loading a model and answers `{"status":"unknown"}` when no image config is loaded.
+
+KoboldCpp `/sdcpp/v1/img_gen` returns a router `kcpp-` job id. Polling it answers `404 job_not_found` once a newer KoboldCpp image job replaced it. Cancel on a `kcpp-` id and any raw `job_koboldcpp` request also answer `404 job_not_found`; stop a running KoboldCpp generation with `/sdapi/v1/interrupt` and its `genkey`.
+
+The router answers `404 not_found` for these stable-diffusion.cpp paths, directly and through the sd-server WebUI proxy: model management (`/sdcpp/v1/models`, `/sdcpp/v1/models/*`, `/sdcpp/v1/model-files`, `/sdcpp/v1/recipes`), the DGL editor and jobs (`/sdcpp/v1/dgl/*`), media view (`/sdcpp/v1/view`) and the upscale endpoint stable-diffusion.cpp removed in master-1121 (`/sdcpp/v1/upscale`). KoboldCpp's `/sdcpp/v1/models/status`, `/models/load`, `/models/unload`, `/models/refresh`, `/sdcpp/v1/model-files` and `/sdcpp/v1/recipes` answer `404` in the same way: model selection belongs to the router.
 
 ComfyUI-style paths are classified as image requests. They are not implemented by `sd-server` in the split llama.cpp and stable-diffusion.cpp backend. Stable-diffusion.cpp asynchronous submissions under `/sdcpp/v1/...` retain their selected route for later job polling.
 
@@ -119,7 +156,7 @@ Because a job runs on the node that accepted it and its output stays on that nod
 
 ### ComfyUI reference media uploads
 
-`POST /upload/image` accepts reference images and reference audio (ComfyUI frontends upload audio through the same endpoint). Audio is recognized by an `audio/*` part type or by a `.wav`, `.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, or `.aac` file name. On `backend_mode: kobold` the upload is teed rather than diverted: it still reaches the backend unchanged, so image workflows that reference the returned name keep working, and the backend's response is returned verbatim. The router keeps its own copy under both the backend-assigned name and the uploaded file name. KoboldCpp names every upload `kcpp_img2img.jpg`, so a workflow with several references must name them by their uploaded file names. On `llama_sdcpp`, which has no ComfyUI upload endpoint, the router keeps the upload itself and answers with the uploaded file name.
+`POST /upload/image` accepts reference images and reference audio (ComfyUI frontends upload audio through the same endpoint). Audio is recognized by an `audio/*` part type or by a `.wav`, `.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, or `.aac` file name. Video is recognized by a `video/*` part type or by a `.mp4`, `.webm`, `.mkv`, `.mov`, or `.avi` file name. On `backend_mode: kobold` the upload is teed rather than diverted: it still reaches the backend unchanged, so image workflows that reference the returned name keep working, and the backend's response is returned verbatim. The router keeps its own copy under both the backend-assigned name and the uploaded file name. KoboldCpp names every upload `kcpp_img2img.jpg`, so a workflow with several references must name them by their uploaded file names. On `llama_sdcpp`, which has no ComfyUI upload endpoint, the router keeps the upload itself and answers with the uploaded file name.
 
 Each upload is capped at 32 MiB, and all media one workflow references together is capped at 64 MiB. File names must be plain names: `..`, path separators, drive prefixes, and control characters are refused with `400`.
 
@@ -128,12 +165,13 @@ The router never forwards the workflow itself, so it resolves the media a video 
 - **Start and end frames**: a `LoadImage` node wired (directly or through resize-style nodes) into a `start_image`, `first_frame`, `init_image`, `end_image`, `last_frame`, or similar input, or into the `image` input of an image-to-video node such as `LTXVImgToVideo`. Without a wired start frame, the first reference image also serves as the start frame.
 - **Reference images**: every other `LoadImage` node, in node order (multi-reference workflows such as MiniMax-H3 Ref2VA).
 - **Reference audio**: `LoadAudio` and `VHS_LoadAudio`-style nodes, in node order.
+- **Videos**: `LoadVideo` and `VHS_LoadVideo`-style nodes. A video upload wired into a `control_video` input goes to sd-server `control_video`; other video uploads go to `ref_videos`, in node order.
 - **Video LoRAs**: `LoraLoader` and `LoraLoaderModelOnly` nodes, sent as `lora: [{"path", "multiplier"}]` with `strength_model` as the multiplier. Only the file name is sent; subfolders are stripped, and absolute paths or `..` are refused. The backend resolves the name against its own configured LoRA directory.
 
 Per backend:
 
-- `backend_mode: kobold`: reference images and then audio (as `data:audio/<type>;base64,...` items) go in `extra_images`, frames in `video_start_frame` / `video_end_frame`. KoboldCpp keeps at most four reference images, so a workflow with more is refused with code `too_many_reference_images`.
-- `backend_mode: llama_sdcpp`: frames go in `init_image` / `end_image`, reference images in `ref_images` and reference audio in `ref_audios` (as `data:audio/wav;base64,...` items) on `/sdcpp/v1/vid_gen`. This drives Wan2.2 sound-to-video and needs stable-diffusion.cpp `master-1014` or newer. sd-server reads reference audio only as WAV: the router sends WAV uploads unchanged and converts other formats with ffmpeg, keeping their sample rate and channels. The image config must load `sdaudioencoder` or `sdaudiovae`; without either, a workflow with reference audio is refused with `400` and code `unsupported_media`. A converted file larger than the per-prompt media cap is refused with `media_too_large`.
+- `backend_mode: kobold`: reference images and then audio (as `data:audio/<type>;base64,...` items) go in `extra_images`, frames in `video_start_frame` / `video_end_frame`. KoboldCpp keeps at most four reference images, so a workflow with more is refused with code `too_many_reference_images`. A workflow with video uploads is refused with `400` and code `unsupported_media`.
+- `backend_mode: llama_sdcpp`: frames go in `init_image` / `end_image`, reference images in `ref_images` and reference audio in `ref_audios` (as `data:audio/wav;base64,...` items) on `/sdcpp/v1/vid_gen`. This drives Wan2.2 sound-to-video and needs stable-diffusion.cpp `master-1014` or newer. sd-server reads reference audio only as WAV: the router sends WAV uploads unchanged and converts other formats with ffmpeg, keeping their sample rate and channels. The image config must load `sdaudioencoder` or `sdaudiovae`; without either, a workflow with reference audio is refused with `400` and code `unsupported_media`. A converted file larger than the per-prompt media cap is refused with `media_too_large`. Video uploads in `control_video` and `ref_videos` need stable-diffusion.cpp master-1176 and share the per-prompt media cap.
 
 A workflow naming media the router never stored, or loading an audio upload as an image (or the reverse), is refused at submission.
 
@@ -148,8 +186,11 @@ The router recognizes:
 - `GET /audio/voices`
 - `POST /api/extra/tts`
 - `POST /api/extra/transcribe`
+- `GET /v1/realtime` (WebSocket)
 
-Availability depends on the selected backend and `.kcpps` voice fields. Configurations containing `whispermodel` use the independent Whisper runtime for all three STT routes. Text-to-speech under `backend_mode: llama_sdcpp` is not supported: llama.cpp removed `--model-vocoder` and `--model-talker`, and current llama-server has no `/v1/audio/speech` endpoint at all. `ttsmodel`, `ttswavtokenizer`, `talkermodel`, and `code2wavmodel` remain valid only under `kobold` and `vllm`.
+`/v1/realtime` serves vLLM speech models and llama.cpp configs with `realtime: true` (llama.cpp `b11946` or newer; full duplex needs `b12619`). It requires a model selector in the `model` query parameter or the `X-Tensors-Model` header, and audio is PCM16 mono. On llama.cpp the session runs in the model's text runtime and is one of three kinds: realtime transcription for models with a streaming audio encoder (Voxtral Realtime, or live ASR models opened with `?intent=transcription`), realtime conversation (LFM3-Audio and LFM3-Omni, with tool calls), or full duplex (Hibiki). A model without a streaming encoder answers with the error event "The current model does not support realtime transcription."
+
+Availability depends on the selected backend and `.kcpps` voice fields. Configurations containing `whispermodel` or `transcribemodel` use the independent Whisper runtime for all three STT routes. KoboldCpp word timestamps (`return_timestamps`, `transcript`) need `transcribealigner` and a Qwen3-ASR transcription model. Under `backend_mode: llama_sdcpp`, text-to-speech needs llama.cpp b12238 or newer: `ttsmodel` loads the speech model and `ttswavtokenizer` its codec mmproj in the llama-server text runtime, and `POST /v1/audio/speech` reaches it. llama.cpp removed `--model-vocoder` and `--model-talker`, so `talkermodel` and `code2wavmodel` remain valid only under `kobold` and `vllm`.
 
 OpenAI transcription and translation accept multipart audio input and `json`, `verbose_json`, `text`, `srt`, or `vtt` output. Translation is forced to English by route. Kobold transcription accepts JSON `audio_data`, `prompt`, `langcode` or `language`, and `suppress_non_speech`, returning `{"text":"..."}`. Split-mode transcription requires native WAV input; on the buffered request path, non-WAV input is converted with ffmpeg when it is available, and rejected with an explicit error when it is not. The streaming (large-body) path always requires native WAV, because ffmpeg conversion there is not implemented. See [Deployment](Deployment) for the ffmpeg requirement.
 
@@ -236,7 +277,7 @@ Every node in `GET /router/v1/site/inventory` carries `api_certificate`: `{"pres
 
 The WebUI catalog, session toggle, model load, and proxied browser routes are described in [Backend WebUI Interfaces](Backend-WebUI-Interfaces).
 
-Slave nodes expose cluster-authenticated routes under `/router/v1/node/...` for registration, inference forwarding, model loading, inventory, configuration, assets, downloads, benchmarks, analytics, image backlog offloading, security, and backend WebUI access. These are internal coordination interfaces used by the master and `tensor-router-webui`, not stable inference APIs for normal clients.
+Slave nodes expose cluster-authenticated routes under `/router/v1/node/...` for registration, inference forwarding, model loading, inventory, configuration, assets, downloads, benchmarks, analytics, image backlog offloading, image interrupt, security, and backend WebUI access. `POST /router/v1/node/image/interrupt` is how a master passes `POST /sdapi/v1/interrupt` on to every node that holds an image model. These are internal coordination interfaces used by the master and `tensor-router-webui`, not stable inference APIs for normal clients.
 
 ### Security summary
 

@@ -167,7 +167,7 @@ When updates are enabled, each selected backend needs either a direct binary URL
 | --- | --- | --- | --- |
 | `updates.enabled` | Boolean | `false` | Enables periodic backend binary checks and replacement. |
 | `updates.check_interval` | Positive duration string | `168h` | Time between update checks. |
-| `updates.include_prereleases` | Boolean | `false` | Allows prerelease GitHub releases when repository resolution is used. |
+| `updates.include_prereleases` | Boolean | `false` | Allows prerelease upstream releases for backends that also publish stable releases. Backends whose signed manifest declares a prerelease-only channel (llama.cpp, whisper.cpp) are tracked on that channel regardless. |
 | `updates.tuf_repository_url` | HTTPS URL ending in `/metadata` | Built-in project metadata repository | TUF metadata endpoint used to authorize repository releases. Credentials, queries, and fragments are rejected. |
 | `updates.tuf_root_path` | Empty or file path | Empty | Optional trusted TUF root override. Empty uses the root embedded in the router. |
 | `updates.binary_url` | Empty or HTTPS URL string | Empty | Direct KoboldCpp binary source. A direct source always requires `updates.binary_sha256`. |
