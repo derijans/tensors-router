@@ -42,9 +42,10 @@ type asset struct {
 }
 
 type manifest struct {
-	Schema     int               `json:"schema"`
-	Repository string            `json:"repository"`
-	Releases   []manifestRelease `json:"releases"`
+	Schema            int               `json:"schema"`
+	Repository        string            `json:"repository"`
+	PrereleaseChannel bool              `json:"prerelease_channel,omitempty"`
+	Releases          []manifestRelease `json:"releases"`
 }
 
 type manifestRelease struct {

@@ -75,4 +75,5 @@ func clearLoadMeasurementLocked(state *activeConfigState) {
 	state.memoryLoadedMB = 0
 	state.vramLoadedMB = 0
 	state.ramLoadedMB = 0
+	state.weightsReleased = false
 }

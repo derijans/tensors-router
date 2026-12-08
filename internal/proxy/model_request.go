@@ -62,7 +62,7 @@ func (service *Service) resolveLocalModelTarget(w http.ResponseWriter, r *http.R
 		openai.WriteError(w, http.StatusNotFound, "invalid_request_error", fmt.Sprintf("model %q was not found", modelID))
 		return localModelTarget{}, false
 	}
-	if !modelSupportsOpenAIPath(model, r.URL.Path) {
+	if !modelSupportsOpenAIPath(model, service.backendMode, r.URL.Path) {
 		service.logger.Printf("non-llm model requested path=%s remote=%s model=%q", r.URL.Path, r.RemoteAddr, modelID)
 		openai.WriteError(w, http.StatusNotFound, "invalid_request_error", fmt.Sprintf("model %q was not found", modelID))
 		return localModelTarget{}, false
@@ -199,7 +199,7 @@ func (service *Service) handleModelRequest(w http.ResponseWriter, r *http.Reques
 		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", "model is required")
 		return
 	}
-	if selection.hasModel && service.routeNamedModelRequest(w, r, body, selection.modelID) {
+	if selection.hasModel && service.routeNamedModelRequest(w, r, body, selection) {
 		return
 	}
 	target, ok := service.resolveLocalModelTarget(w, r, selection.modelID, selection.hasModel)
@@ -233,6 +233,13 @@ func (service *Service) selectRequestModel(w http.ResponseWriter, r *http.Reques
 			return requestModelSelection{}, false
 		}
 		return requestModelSelection{modelID: modelID, hasModel: true}, true
+	case selectorlessDecisionPath(r.URL.Path):
+		modelID, err := service.selectSelectorlessDecisionModel(r.Context(), r.URL.Path)
+		if err != nil {
+			writeTransportRouteError(w, err)
+			return requestModelSelection{}, false
+		}
+		return requestModelSelection{modelID: modelID, hasModel: true, insertModel: true}, true
 	default:
 		return selection, true
 	}
@@ -251,7 +258,8 @@ func (service *Service) selectSelectorlessEmbeddingModel(w http.ResponseWriter, 
 	return requestModelSelection{modelID: target.publicID, hasModel: true, insertModel: true}, true
 }
 
-func (service *Service) routeNamedModelRequest(w http.ResponseWriter, r *http.Request, body []byte, modelID string) bool {
+func (service *Service) routeNamedModelRequest(w http.ResponseWriter, r *http.Request, body []byte, selection requestModelSelection) bool {
+	modelID := selection.modelID
 	if guardian, redirected := service.guardianBeforeSend(r, body, modelID); redirected {
 		service.handleGuardianTakeover(w, r, body, guardian)
 		return true
@@ -260,7 +268,7 @@ func (service *Service) routeNamedModelRequest(w http.ResponseWriter, r *http.Re
 		return true
 	}
 	if service.registry != nil && service.registryHasModelForOpenAIPath(modelID, r.URL.Path) {
-		service.handleRegistryModelRequest(w, r, body, modelID)
+		service.handleRegistryModelRequest(w, r, body, modelID, selection.insertModel)
 		return true
 	}
 	return false

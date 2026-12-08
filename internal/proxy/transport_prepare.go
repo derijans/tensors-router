@@ -107,7 +107,7 @@ func transportInferenceRequest(r *http.Request) bool {
 }
 
 func inferenceControlPath(path string) bool {
-	return path == "/sdapi/v1/options" || path == "/sdapi/v1/refresh-checkpoints"
+	return path == "/sdapi/v1/options" || path == "/sdapi/v1/refresh-checkpoints" || path == sdapiInterruptPath || strings.HasPrefix(path, sdcppJobsPathPrefix)
 }
 
 func transportExternalSelector(r *http.Request) string {

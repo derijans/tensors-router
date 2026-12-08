@@ -64,6 +64,30 @@ func llamaSource() Source {
 	}
 }
 
+func whisperSource(t *testing.T) Source {
+	t.Helper()
+	for _, source := range publishedUpstreamConfig(t).Sources {
+		if source.Backend == "whisper-server" && source.Platform == "windows-amd64" {
+			return source
+		}
+	}
+	t.Fatal("upstreams.json declares no whisper-server windows-amd64 source")
+	return Source{}
+}
+
+func publishedUpstreamConfig(t *testing.T) Config {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join("..", "..", "tuf", "upstreams.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config Config
+	if err := json.Unmarshal(body, &config); err != nil {
+		t.Fatal(err)
+	}
+	return config
+}
+
 // llama.cpp publishes a stable marker release carrying only nightly-tag.txt
 // next to its real per-build releases. It is the newest non-prerelease, so
 // treating "no matching asset" as fatal broke every scheduled publication
@@ -152,29 +176,60 @@ func TestSelectReleaseAssetRejectsAnEmptyAsset(t *testing.T) {
 	}
 }
 
-// llama.cpp marks every per-build release a prerelease and keeps a single
-// stable marker release that carries no binaries, so llama-server can only be
-// discovered with prereleases enabled. Every other upstream publishes real
-// stable releases and must stay on the stable channel.
-func TestUpstreamConfigEnablesPrereleasesOnlyWhereTheUpstreamRequiresThem(t *testing.T) {
-	body, err := os.ReadFile(filepath.Join("..", "..", "tuf", "upstreams.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var config Config
-	if err := json.Unmarshal(body, &config); err != nil {
-		t.Fatal(err)
-	}
+func TestUpstreamConfigTracksPrereleasesOnlyForUpstreamsWithoutStableBinaries(t *testing.T) {
+	upstreamsPublishingBinariesOnlyAsPrereleases := map[string]bool{"llama-server": true, "whisper-server": true}
+	config := publishedUpstreamConfig(t)
 	if len(config.Sources) == 0 {
 		t.Fatal("upstreams.json declares no sources")
 	}
 	for _, source := range config.Sources {
-		wantPrereleases := source.Backend == "llama-server"
+		wantPrereleases := upstreamsPublishingBinariesOnlyAsPrereleases[source.Backend]
 		if source.IncludePrereleases != wantPrereleases {
 			t.Errorf("%s/%s include_prereleases = %t, want %t", source.Backend, source.Platform, source.IncludePrereleases, wantPrereleases)
 		}
 		if source.Backend == "" || source.Platform == "" || source.AssetGlob == "" {
 			t.Errorf("%s/%s has an incomplete source definition", source.Backend, source.Platform)
+		}
+	}
+}
+
+func TestSelectReleaseAssetFollowsWhisperNightlyPastAssetlessVersionTags(t *testing.T) {
+	windowsBuild := []asset{{Name: "whisper-bin-x64.zip", URL: "https://example.test/whisper-bin-x64.zip", Size: 4096}}
+	releases := []release{
+		{Tag: "v1.9.6"},
+		{Tag: "b5907", Prerelease: true, Assets: windowsBuild},
+		{Tag: "v1.9.5"},
+		{Tag: "b4938", Assets: windowsBuild},
+	}
+
+	selectedRelease, _, err := selectReleaseAsset(releases, whisperSource(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selectedRelease.Tag != "b5907" {
+		t.Fatalf("selected %q, want nightly b5907", selectedRelease.Tag)
+	}
+}
+
+func TestReleaseManifestRecordsPrereleaseChannelFromSource(t *testing.T) {
+	selectedRelease := release{ID: 7, Tag: "b5907", Prerelease: true}
+	selectedAsset := asset{Name: "whisper-bin-x64.zip", URL: "https://example.test/whisper-bin-x64.zip", Size: 4096}
+	for _, includePrereleases := range []bool{true, false} {
+		source := Source{Backend: "whisper-server", Repository: "https://github.com/ggml-org/whisper.cpp", IncludePrereleases: includePrereleases}
+		body, err := releaseManifest(source, selectedRelease, selectedAsset, strings.Repeat("a", 64), selectedAsset.Size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded map[string]any
+		if err := json.Unmarshal(body, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		channel, recorded := decoded["prerelease_channel"]
+		if includePrereleases && channel != true {
+			t.Fatalf("prerelease source recorded prerelease_channel %v, want true", channel)
+		}
+		if !includePrereleases && recorded {
+			t.Fatalf("stable source recorded prerelease_channel %v, want the key absent", channel)
 		}
 	}
 }

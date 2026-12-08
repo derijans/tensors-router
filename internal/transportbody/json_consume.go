@@ -9,10 +9,16 @@ const chatTemplateKwargsField = "chat_template_kwargs"
 
 func (processor *jsonProcessor) consume(value byte) error {
 	index := len(processor.stack) - 1
+	var err error
 	if processor.stack[index].kind == '{' {
-		return processor.consumeInObject(value, index)
+		err = processor.consumeInObject(value, index)
+	} else {
+		err = processor.consumeInArray(value, index)
 	}
-	return processor.consumeInArray(value, index)
+	if err == nil {
+		processor.finishDroppedRootField()
+	}
+	return err
 }
 
 func (processor *jsonProcessor) consumeInObject(value byte, index int) error {
@@ -42,6 +48,9 @@ func (processor *jsonProcessor) consumeObjectKey(value byte, index int) error {
 	if value != '"' {
 		return ErrInvalidJSON
 	}
+	if processor.stack[index].root && processor.dropsRootFields() {
+		return processor.consumeRootKeyWithDrops(index)
+	}
 	if err := processor.writer.WriteByte(value); err != nil {
 		return err
 	}
@@ -49,13 +58,26 @@ func (processor *jsonProcessor) consumeObjectKey(value byte, index int) error {
 	if err != nil {
 		return err
 	}
-	container := &processor.stack[index]
-	container.key = ""
-	if !overflow {
-		if container.key, err = decodeJSONString(raw); err != nil {
-			return ErrInvalidJSON
-		}
+	key, err := decodedObjectKey(raw, overflow)
+	if err != nil {
+		return err
 	}
+	return processor.acceptObjectKey(&processor.stack[index], key)
+}
+
+func decodedObjectKey(raw []byte, overflow bool) (string, error) {
+	if overflow {
+		return "", nil
+	}
+	key, err := decodeJSONString(raw)
+	if err != nil {
+		return "", ErrInvalidJSON
+	}
+	return key, nil
+}
+
+func (processor *jsonProcessor) acceptObjectKey(container *jsonContainer, key string) error {
+	container.key = key
 	if container.root {
 		if err := processor.countRootField(container); err != nil {
 			return err
@@ -87,6 +109,9 @@ func (processor *jsonProcessor) consumeObjectSeparator(value byte, container *js
 	case ',':
 		container.key = ""
 		container.state = objectKeyState
+		if container.root && processor.dropsRootFields() {
+			return nil
+		}
 		return processor.writer.WriteByte(value)
 	case '}':
 		return processor.closeContainer(value)
@@ -126,7 +151,10 @@ func (processor *jsonProcessor) consumeValue(value byte, parentIndex int) error 
 	} else {
 		parent.state = arrayCommaState
 	}
-	if replacementPath(path) && value != '"' {
+	if parent.droppingField {
+		return processor.consumeOrdinaryValue(value, "", false)
+	}
+	if selectorPath(path) && value != '"' {
 		return ErrInvalidJSON
 	}
 	if processor.shouldMergeChatTemplateKwargs(*parent, path) {
@@ -138,11 +166,14 @@ func (processor *jsonProcessor) consumeValue(value byte, parentIndex int) error 
 	if processor.holdsGenerationOptions(*parent) {
 		return processor.consumeGenerationOptions(value)
 	}
+	return processor.consumeOrdinaryValue(value, path, parent.root && parent.key == "override_settings")
+}
+
+func (processor *jsonProcessor) consumeOrdinaryValue(value byte, path string, override bool) error {
 	switch value {
 	case '"':
 		return processor.consumeStringValue(path)
 	case '{':
-		override := parent.root && parent.key == "override_settings"
 		return processor.openContainer(value, jsonContainer{kind: '{', state: objectFirstKeyState, override: override})
 	case '[':
 		return processor.openContainer(value, jsonContainer{kind: '[', state: arrayFirstValueState})
@@ -170,7 +201,7 @@ func (processor *jsonProcessor) writeMergedChatTemplateKwargs(value byte) error 
 }
 
 func (processor *jsonProcessor) consumeStringValue(path string) error {
-	if replacementPath(path) {
+	if processor.replacesStringAt(path) {
 		return processor.consumeSelectorString(path)
 	}
 	if err := processor.writer.WriteByte('"'); err != nil {
@@ -248,7 +279,7 @@ func (processor *jsonProcessor) closeContainer(value byte) error {
 
 func (processor *jsonProcessor) writeRootInsertions(container *jsonContainer) error {
 	if !processor.fields.ModelSet {
-		if model, ok := processor.rewrite.Insertions[PathModel]; ok {
+		if model, ok := processor.rewrite.Insertions[PathModel]; ok && !processor.rewrite.DropRootFields[PathModel] {
 			if err := processor.writeRootStringField(container, PathModel, model); err != nil {
 				return err
 			}

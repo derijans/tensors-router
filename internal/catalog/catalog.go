@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"tensors-router/internal/gguf"
+	"tensors-router/internal/vllm"
 )
 
 type Catalog struct {
@@ -18,6 +21,8 @@ type Catalog struct {
 	snapshot            atomic.Pointer[catalogSnapshot]
 	readDir             func(string) ([]os.DirEntry, error)
 	requestProfiles     RequestProfilePolicy
+	decisionTypes       *decisionTypeCache
+	vllmArchitectures   *vllmArchitectureCache
 }
 
 type catalogSnapshot struct {
@@ -62,7 +67,7 @@ func New(dir string) *Catalog {
 }
 
 func NewWithRequestProfiles(dir string, requestProfiles RequestProfilePolicy) *Catalog {
-	catalog := &Catalog{dir: dir, resolvedModelHashes: map[string]struct{}{}, readDir: os.ReadDir, requestProfiles: requestProfiles}
+	catalog := &Catalog{dir: dir, resolvedModelHashes: map[string]struct{}{}, readDir: os.ReadDir, requestProfiles: requestProfiles, decisionTypes: newDecisionTypeCache(gguf.ReadModelFile), vllmArchitectures: newVLLMArchitectureCache(vllm.ReadConfigArchitecture)}
 	if err := catalog.Refresh(); err != nil {
 		catalog.snapshot.Store(newCatalogSnapshot(nil, err))
 	}
@@ -74,7 +79,7 @@ func NewWithStore(dir string, storeDir string, requestProfiles RequestProfilePol
 	if err != nil {
 		return nil, err
 	}
-	catalog := &Catalog{dir: dir, hashStore: hashStore, resolvedModelHashes: map[string]struct{}{}, readDir: os.ReadDir, requestProfiles: requestProfiles}
+	catalog := &Catalog{dir: dir, hashStore: hashStore, resolvedModelHashes: map[string]struct{}{}, readDir: os.ReadDir, requestProfiles: requestProfiles, decisionTypes: newDecisionTypeCache(gguf.ReadModelFile), vllmArchitectures: newVLLMArchitectureCache(vllm.ReadConfigArchitecture)}
 	if err := catalog.refresh(false); err != nil {
 		return nil, err
 	}
@@ -409,6 +414,7 @@ func cloneCapabilities(capabilities Capabilities) Capabilities {
 		music := *capabilities.Music
 		cloned.Music = &music
 	}
+	cloned.Decisions = cloneDecisionCapability(capabilities.Decisions)
 	return cloned
 }
 

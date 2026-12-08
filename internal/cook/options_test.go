@@ -2,6 +2,7 @@ package cook
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"tensors-router/internal/catalog"
@@ -177,12 +178,12 @@ func TestOptionCatalogIncludesReleaseCatchUpKeys(t *testing.T) {
 		{key: "sdtensortyperules", backend: "llama_sdcpp", nativeFlag: "--tensor-type-rules"},
 		{key: "sdvramlimit", backend: "kobold"},
 		{key: "sdaudiovae", backend: "llama_sdcpp", nativeFlag: "--audio-vae"},
-		{key: "sdphotomaker", backend: "llama_sdcpp", nativeFlag: "--photo-maker"},
+		{key: "sdphotomaker", backend: "kobold"},
 		{key: "mmproj_device", backend: "llama_sdcpp", nativeFlag: "--mmproj-device"},
 		{key: "reasoning_effort", backend: "llama_sdcpp", nativeFlag: "--reasoning-effort"},
 		{key: "tools_runtime", backend: "llama_sdcpp", nativeFlag: "--tools-runtime"},
 		{key: "sampling_method", backend: "llama_sdcpp", nativeFlag: "--sampling-method"},
-		{key: "high_noise_sampling_method", backend: "llama_sdcpp", nativeFlag: "--high-noise-sampling-method"},
+		{key: "high_noise_sampling_method", backend: "llama_sdcpp"},
 		{key: "scheduler", backend: "llama_sdcpp", nativeFlag: "--scheduler"},
 		{key: "type", backend: "llama_sdcpp", nativeFlag: "--type"},
 		{key: "rng", backend: "llama_sdcpp", nativeFlag: "--rng"},
@@ -199,6 +200,15 @@ func TestOptionCatalogIncludesReleaseCatchUpKeys(t *testing.T) {
 		{key: "sdllm", backend: "kobold", nativeFlag: "--llm"},
 		{key: "ubatchsize", backend: "kobold", nativeFlag: "--ubatch-size"},
 		{key: "lazy_mode", backend: "kobold", nativeFlag: "--lazy-mode"},
+		{key: "ui_agent", backend: "llama_sdcpp", nativeFlag: "--ui-agent"},
+		{key: "sdlineartype", backend: "llama_sdcpp", nativeFlag: "--linear-type"},
+		{key: "sdmaxram", backend: "llama_sdcpp", nativeFlag: "--max-ram"},
+		{key: "sdweightresidencyttl", backend: "llama_sdcpp", nativeFlag: "--weight-residency-ttl"},
+		{key: "sdeagerload", backend: "llama_sdcpp", nativeFlag: "--eager-load"},
+		{key: "transcribemodel", backend: "kobold"},
+		{key: "transcribealigner", backend: "kobold"},
+		{key: "no_op_offload", backend: "kobold", nativeFlag: "--no-op-offload"},
+		{key: "no_op_offload", backend: "llama_sdcpp", nativeFlag: "--no-op-offload"},
 	}
 
 	for _, testCase := range tests {
@@ -242,7 +252,7 @@ func TestOptionCatalogIncludesCurrentCompatibilityOptions(t *testing.T) {
 		{key: "sdtokenizer", valueType: ValueString, nativeFlag: "--tokenizer"},
 		{key: "sdaudioencoder", valueType: ValueString, nativeFlag: "--audio-encoder"},
 		{key: "sdconditioningcachesize", valueType: ValueNumber, nativeFlag: "--conditioning-cache-size"},
-		{key: "sdimagepreprocess", valueType: ValueJSON, nativeFlag: "--image-preprocess"},
+		{key: "sdimagepreprocess", valueType: ValueJSON, legacy: true},
 		{key: "load_mode", valueType: ValueString, nativeFlag: "--load-mode"},
 		{key: "usemmap", valueType: ValueBool, nativeFlag: "--load-mode"},
 		{key: "usemlock", valueType: ValueBool, nativeFlag: "--load-mode"},
@@ -361,4 +371,35 @@ func rawJSON(t *testing.T, value any) json.RawMessage {
 		t.Fatal(err)
 	}
 	return content
+}
+
+func TestRealtimeOptionIsLlamaVoiceSwitchOffByDefault(t *testing.T) {
+	definition, ok := OptionDefinitionForKey("realtime")
+	if !ok {
+		t.Fatal("missing realtime option")
+	}
+	if definition.Lane != LaneVoice || definition.ValueType != ValueBool || definition.Default != "false" {
+		t.Fatalf("realtime option lane=%q type=%q default=%q, want voice bool defaulting to false", definition.Lane, definition.ValueType, definition.Default)
+	}
+	if len(definition.Backends) != 1 || definition.Backends[0] != "llama_sdcpp" || definition.NativeFlag != "" {
+		t.Fatalf("realtime option backends=%v flag=%q, want llama_sdcpp only with no CLI flag", definition.Backends, definition.NativeFlag)
+	}
+}
+
+func TestDecisionTypeOptionOffersAutoNoneAndUpstreamTypes(t *testing.T) {
+	definition, ok := OptionDefinitionForKey("decision_type")
+	if !ok {
+		t.Fatal("missing decision_type option")
+	}
+	if definition.Lane != LaneText || definition.ValueType != ValueString || definition.Default != catalog.DecisionTypeAuto || definition.NativeFlag != "" {
+		t.Fatalf("decision_type lane=%q type=%q default=%q flag=%q, want a text string defaulting to auto with no CLI flag", definition.Lane, definition.ValueType, definition.Default, definition.NativeFlag)
+	}
+	if strings.Join(definition.Backends, ",") != "llama_sdcpp,vllm" {
+		t.Fatalf("decision_type backends=%v, want llama_sdcpp and vllm", definition.Backends)
+	}
+	want := append([]string{catalog.DecisionTypeAuto, catalog.DecisionTypeNone}, catalog.KnownDecisionTypes()...)
+	want = append(want, "next-token", "liquid", "diffusion-canvas", "joint-schema", "clef-flash", "d3")
+	if strings.Join(definition.Choices, ",") != strings.Join(want, ",") {
+		t.Fatalf("decision_type choices=%v, want %v", definition.Choices, want)
+	}
 }

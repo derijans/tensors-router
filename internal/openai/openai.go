@@ -10,10 +10,15 @@ import (
 )
 
 type ModelObject struct {
-	ID      string `json:"id"`
-	Object  string `json:"object"`
-	Created int64  `json:"created"`
-	OwnedBy string `json:"owned_by"`
+	ID           string             `json:"id"`
+	Object       string             `json:"object"`
+	Created      int64              `json:"created"`
+	OwnedBy      string             `json:"owned_by"`
+	Architecture *ModelArchitecture `json:"architecture,omitempty"`
+}
+
+type ModelArchitecture struct {
+	OutputModalities []string `json:"output_modalities"`
 }
 
 type ModelsResponse struct {
@@ -44,10 +49,11 @@ func ModelsResponseFromCatalog(models []catalog.Model) ModelsResponse {
 	data := make([]ModelObject, 0, len(models)+len(servedNameOwners))
 	for _, model := range models {
 		primary := ModelObject{
-			ID:      model.ID,
-			Object:  "model",
-			Created: model.Created,
-			OwnedBy: "koboldcpp",
+			ID:           model.ID,
+			Object:       "model",
+			Created:      model.Created,
+			OwnedBy:      "koboldcpp",
+			Architecture: decisionArchitecture(model.Capabilities.Decisions),
 		}
 		data = append(data, primary)
 		for _, servedName := range model.ServedNames {

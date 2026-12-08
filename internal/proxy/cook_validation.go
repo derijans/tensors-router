@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"tensors-router/internal/backendmode"
+	"tensors-router/internal/catalog"
 	"tensors-router/internal/cluster"
 	"tensors-router/internal/cook"
 	"tensors-router/internal/hardware"
@@ -16,9 +17,10 @@ import (
 )
 
 type cookNodeFacts struct {
-	backendMode string
-	hardware    hardware.Info
-	models      []cluster.Model
+	backendMode     string
+	hardware        hardware.Info
+	models          []cluster.Model
+	rawFileDecision func(path string) *catalog.DecisionCapability
 }
 
 func validationIssues(err error) ([]cook.ValidationIssue, bool) {
@@ -41,7 +43,13 @@ func (service *Service) validateCookGroups(ctx context.Context, groups []cookGro
 		fact.backendMode = groupBackendMode
 		issues = append(issues, validateKoboldMix(group, fact)...)
 		issues = append(issues, validateNativeTTSMix(group, fact, groupOptions)...)
-		issues = append(issues, validateKoboldAgent(group, fact, groupOptions)...)
+		issues = append(issues, validateKoboldUnsupportedFields(group, fact, groupOptions)...)
+		issues = append(issues, validateKoboldTranscription(group, fact, groupOptions)...)
+		issues = append(issues, validateLlamaRealtime(group, fact, groupOptions)...)
+		issues = append(issues, validateDecisionType(group, fact, groupOptions)...)
+		issues = append(issues, validateKoboldDecisionModel(group, fact)...)
+		issues = append(issues, validateRemovedBackendOptions(group, fact, groupOptions)...)
+		issues = append(issues, validateSDCPPMemoryUnits(group, fact, groupOptions)...)
 		issues = append(issues, validateSeparateEmbeddingRuntime(group, fact, groupOptions)...)
 		issues = append(issues, validateThreadBudget(group, fact, groupOptions)...)
 		issues = append(issues, validateCUDAOptions(group, fact, groupOptions)...)
@@ -97,23 +105,21 @@ func validateNativeTTSMix(group cookGroup, fact cookNodeFacts, options cook.Opti
 	return nil
 }
 
-func validateKoboldAgent(group cookGroup, fact cookNodeFacts, options cook.Options) []cook.ValidationIssue {
+func validateKoboldUnsupportedFields(group cookGroup, fact cookNodeFacts, options cook.Options) []cook.ValidationIssue {
 	if fact.backendMode != BackendModeKobold {
 		return nil
 	}
-	selected := selectedOptions(group, fact, options)
-	for _, field := range []string{"agent", "agentload"} {
-		if rawTruthy(selected[field]) {
-			return []cook.ValidationIssue{{
-				Severity: "error",
-				Code:     "kobold_agent_unsupported",
-				Message:  "KoboldCpp opens an agent terminal and raises the context to 32768 when agent or agentload is set; the kobold backend does not support them.",
-				NodeID:   group.nodeID,
-				Field:    field,
-			}}
-		}
+	found, ok := catalog.FirstKoboldUnsupportedField(selectedOptions(group, fact, options))
+	if !ok {
+		return nil
 	}
-	return nil
+	return []cook.ValidationIssue{{
+		Severity: "error",
+		Code:     found.Field.Code,
+		Message:  found.Field.Reason,
+		NodeID:   group.nodeID,
+		Field:    found.Key,
+	}}
 }
 
 func effectiveGroupBackendMode(group cookGroup, fact cookNodeFacts, options cook.Options) (string, error) {
@@ -139,9 +145,10 @@ func (service *Service) cookNodeFacts(ctx context.Context, groups []cookGroup) (
 				return nil, err
 			}
 			result[group.nodeID] = cookNodeFacts{
-				backendMode: service.backendMode,
-				hardware:    service.hardware.Info(ctx),
-				models:      models,
+				backendMode:     service.backendMode,
+				hardware:        service.hardware.Info(ctx),
+				models:          models,
+				rawFileDecision: service.rawFileDecisionCapability,
 			}
 			continue
 		}

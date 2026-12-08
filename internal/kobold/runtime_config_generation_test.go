@@ -3,6 +3,7 @@ package kobold
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"tensors-router/internal/catalog"
@@ -105,5 +106,21 @@ func TestRuntimeConfigKeepsSamplerDefaultsForImageConfigs(t *testing.T) {
 
 	if runtimeFilename != "variant.kcpps" {
 		t.Fatalf("runtime filename = %q, want the original file so KoboldCpp keeps its image defaults", runtimeFilename)
+	}
+}
+
+func TestRuntimeConfigRejectsKoboldExternalWorkerKeys(t *testing.T) {
+	for _, key := range []string{"beavernetkey", "hordekey"} {
+		manager := managerForRuntimeConfig(t, `{"model_param":"/models/text.gguf","`+key+`":"x"}`, false)
+
+		_, _, _, err := manager.runtimeConfig("variant.kcpps")
+		if err == nil || !strings.Contains(err.Error(), key) {
+			t.Fatalf("%s: expected the external worker config to be rejected, got %v", key, err)
+		}
+
+		manager = managerForRuntimeConfig(t, `{"model_param":"/models/text.gguf","`+key+`":""}`, false)
+		if _, _, _, err := manager.runtimeConfig("variant.kcpps"); err != nil {
+			t.Fatalf("%s: an empty key must load: %v", key, err)
+		}
 	}
 }

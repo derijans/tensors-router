@@ -36,17 +36,42 @@ func (service *Service) handleImageModels(w http.ResponseWriter) {
 	openai.WriteJSON(w, http.StatusOK, clusterImageModelObjects(cluster.LocalModelsWithBackendMode(models, service.nodeID, service.nodeURL, service.localSource(), service.backendMode), service.imageCatalogConfigSelector()))
 }
 
+type sdcppJobResponseCheck func(*http.Response) (*http.Response, bool)
+
+func passSdcppJobResponse(response *http.Response) (*http.Response, bool) {
+	return response, true
+}
+
 func (service *Service) forwardTrackedSdcppJob(w http.ResponseWriter, r *http.Request, body []byte, target sdcppJobTarget) {
+	if target.backendJob.aliased() {
+		service.forwardKoboldJobAlias(w, r, body, target)
+		return
+	}
+	service.writeTrackedSdcppJob(w, r, body, target, passSdcppJobResponse)
+}
+
+func (service *Service) writeTrackedSdcppJob(w http.ResponseWriter, r *http.Request, body []byte, target sdcppJobTarget, check sdcppJobResponseCheck) {
+	response, ok := service.trackedSdcppJobResponse(w, r, body, target)
+	if !ok {
+		return
+	}
+	response, ok = check(response)
+	if !ok {
+		_ = response.Body.Close()
+		writeKoboldJobNotFound(w)
+		return
+	}
+	_ = service.writeProxyResponse(w, response, target.publicImageID, false)
+}
+
+func (service *Service) trackedSdcppJobResponse(w http.ResponseWriter, r *http.Request, body []byte, target sdcppJobTarget) (*http.Response, bool) {
 	if target.remote {
 		response, err := service.forwardRemote(r.Context(), r, body, cluster.Route{NodeURL: target.nodeURL, Remote: true})
 		if err != nil {
 			service.writeClientError(w, http.StatusBadGateway, "backend_error", err)
-			return
+			return nil, false
 		}
-		if err := service.writeProxyResponse(w, response, target.publicImageID, false); err != nil {
-			return
-		}
-		return
+		return response, true
 	}
 	started := time.Now()
 	analyticsEvent := service.analytics.newEvent(started, r, body, target.publicImageID, routeranalytics.SectionImage, target.backendMode)
@@ -54,12 +79,9 @@ func (service *Service) forwardTrackedSdcppJob(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		service.analytics.recordForwardFailure(r.Context(), analyticsEvent, err, workFinalizer)
 		service.writeClientError(w, http.StatusBadGateway, "backend_error", err)
-		return
+		return nil, false
 	}
-	response = service.analytics.withResponse(response, analyticsEvent, workFinalizer)
-	if err := service.writeProxyResponse(w, response, target.publicImageID, false); err != nil {
-		return
-	}
+	return service.analytics.withResponse(response, analyticsEvent, workFinalizer), true
 }
 
 func (service *Service) forwardImageDiscovery(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -285,6 +307,9 @@ func (service *Service) prepareLocalImageModel(w http.ResponseWriter, r *http.Re
 }
 
 func (service *Service) handleImageRequest(w http.ResponseWriter, r *http.Request) {
+	if rejectRawKoboldJobPath(w, r.URL.Path) {
+		return
+	}
 	body, ok := service.readRequestBody(w, r)
 	if !ok {
 		return
@@ -308,6 +333,10 @@ func (service *Service) handleImageRequest(w http.ResponseWriter, r *http.Reques
 func (service *Service) forwardSelectorlessImageRequest(w http.ResponseWriter, r *http.Request, body []byte) bool {
 	if target, ok := service.sdcppJobs.routeForPath(r.URL.Path); ok {
 		service.forwardTrackedSdcppJob(w, r, body, target)
+		return true
+	}
+	if isImageControlPath(r.URL.Path) {
+		service.forwardImageControl(w, r, body)
 		return true
 	}
 	if isImageDiscoveryPath(r.URL.Path) {

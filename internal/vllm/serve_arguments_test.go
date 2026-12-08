@@ -43,6 +43,16 @@ func TestServeArgumentsAcceptCompleteOptionsSharingRouterOwnedPrefix(t *testing.
 		{"--load-format", "safetensors"},
 		{"--load-format=gguf"},
 		{"--speculative-config.method", "ngram"},
+		{"--headless-client-handshake-address", "127.0.0.1:5000"},
+		{"--checkpoint-prepare-on-startup"},
+		{"--sleep-mode-backend", "cuda"},
+		{"--reasoning-effort-map", `{"low":256}`},
+		{"--cache-aware-admission-window", "8"},
+		{"--cache-aware-admission-threshold", "0.5"},
+		{"--max-num-inflight-kv-loads", "4"},
+		{"--monokernel"},
+		{"--shuffle-safetensors-files"},
+		{"--watchdog-config", `{"timeout":60}`},
 	}
 	for _, arguments := range accepted {
 		if err := ValidateServeArguments(arguments); err != nil {
@@ -69,4 +79,94 @@ func TestServeArgumentsRejectRouterOwnedOptionsInEveryParserForm(t *testing.T) {
 			t.Errorf("router-owned serve argument %q accepted", argument)
 		}
 	}
+}
+
+func TestSettingsServeArgumentsUseBooleanFlagFormsForChunkedPrefill(t *testing.T) {
+	enabled, disabled := true, false
+	tests := []struct {
+		name  string
+		value *bool
+		want  []string
+	}{
+		{"enabled", &enabled, []string{"--enable-chunked-prefill"}},
+		{"disabled", &disabled, []string{"--no-enable-chunked-prefill"}},
+		{"unset", nil, nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			arguments := settingsServeArguments(CommonSettings{EnableChunkedPrefill: test.value})
+			if !slices.Equal(arguments, test.want) {
+				t.Fatalf("chunked prefill arguments = %q, want %q", arguments, test.want)
+			}
+			for _, argument := range arguments {
+				if strings.HasPrefix(argument, "--enable-chunked-prefill=") {
+					t.Fatalf("value-carrying chunked prefill flag emitted: %q", arguments)
+				}
+			}
+		})
+	}
+}
+
+func TestBuildServeArgumentsMapsTranscriptionRunnerToGenerate(t *testing.T) {
+	configuration := VLLMModelConfig{Snapshot: SnapshotIdentity{Path: "/models/snapshot", TreeDigest: strings.Repeat("a", 64)}, Runner: "transcription"}
+	arguments, err := BuildServeArguments(configuration, "/private/vllm.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsAdjacentArguments(arguments, "--runner", "generate") {
+		t.Fatalf("transcription runner did not launch the generate runner: %q", arguments)
+	}
+	if containsAdjacentArguments(arguments, "--runner", "transcription") {
+		t.Fatalf("unsupported upstream runner value emitted: %q", arguments)
+	}
+	if slices.Contains(arguments, "--task") {
+		t.Fatalf("legacy task flag emitted beside a runner: %q", arguments)
+	}
+}
+
+func TestSettingsServeArgumentsEmitExtensibleKVCacheFlagForms(t *testing.T) {
+	enabled, disabled := true, false
+	tests := []struct {
+		name  string
+		value *bool
+		want  []string
+	}{
+		{"enabled", &enabled, []string{"--enable-extensible-kv-cache"}},
+		{"disabled", &disabled, []string{"--no-enable-extensible-kv-cache"}},
+		{"unset", nil, nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			arguments := settingsServeArguments(CommonSettings{EnableExtensibleKVCache: test.value})
+			if !slices.Equal(arguments, test.want) {
+				t.Fatalf("extensible KV cache arguments = %q, want %q", arguments, test.want)
+			}
+		})
+	}
+}
+
+func TestParseModelConfigReadsExtensibleKVCacheSetting(t *testing.T) {
+	configuration, err := ParseModelConfig([]byte(modelConfigWithSettings(`{"enable_extensible_kv_cache":false}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if configuration.Settings.EnableExtensibleKVCache == nil || *configuration.Settings.EnableExtensibleKVCache {
+		t.Fatalf("extensible KV cache setting = %v, want false", configuration.Settings.EnableExtensibleKVCache)
+	}
+	if _, err := ParseModelConfig([]byte(modelConfigWithSettings(`{"enable_extensible_kv_cache":"false"}`))); err == nil {
+		t.Fatal("string extensible KV cache setting was accepted")
+	}
+}
+
+func modelConfigWithSettings(settings string) string {
+	return `{"backend_mode":"vllm","vllm":{"snapshot":{"path":"/models/snapshot","tree_digest":"` + strings.Repeat("a", 64) + `"},"settings":` + settings + `}}`
+}
+
+func containsAdjacentArguments(arguments []string, flag string, value string) bool {
+	for index := 0; index+1 < len(arguments); index++ {
+		if arguments[index] == flag && arguments[index+1] == value {
+			return true
+		}
+	}
+	return false
 }

@@ -159,6 +159,7 @@ func TestReadMetadataRejectsTruncatedAndForeignFiles(t *testing.T) {
 
 func FuzzReadMetadata(f *testing.F) {
 	f.Add(llamaHeader().bytes())
+	f.Add(decisionHeader().bytes())
 	f.Add([]byte("GGUF"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		limits := DefaultLimits()

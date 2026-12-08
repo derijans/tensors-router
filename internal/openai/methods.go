@@ -16,6 +16,8 @@ var methods = map[string]string{
 	"/v1/audio/speech":          http.MethodPost,
 	"/v1/audio/transcriptions":  http.MethodPost,
 	"/v1/audio/translations":    http.MethodPost,
+	"/v1/systemone":             http.MethodPost,
+	"/v1/decisions":             http.MethodPost,
 }
 
 func Method(path string) (string, bool) {

@@ -169,6 +169,7 @@ type Service struct {
 	guardians                 *guardianDirectory
 	scheduler                 *scheduler
 	idleUnloads               *idleUnloader
+	weightResidency           *imageWeightResidency
 	metrics                   *routerMetrics
 	memoryFit                 *memoryFit
 	lending                   *lendingSettings

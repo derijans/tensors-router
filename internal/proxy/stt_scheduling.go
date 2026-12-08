@@ -11,6 +11,7 @@ import (
 	"tensors-router/internal/openai"
 	"tensors-router/internal/proxy/clusterfan"
 	"tensors-router/internal/schedulingcost"
+	"tensors-router/internal/vllm"
 )
 
 type NodeRuntimeStatus struct {
@@ -119,12 +120,7 @@ func clusterModelSupportsSTT(model cluster.Model) bool {
 }
 
 func isVLLMSpeechTask(task string) bool {
-	switch strings.ToLower(strings.TrimSpace(task)) {
-	case "speech", "transcription", "translation", "realtime":
-		return true
-	default:
-		return false
-	}
+	return vllm.ClassifyTask(task) == vllm.TaskFamilySpeech
 }
 
 func (service *Service) remoteRuntimeStatuses(ctx context.Context) map[string]NodeRuntimeStatus {

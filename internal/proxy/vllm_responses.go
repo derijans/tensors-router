@@ -218,7 +218,7 @@ func (service *Service) handleVLLMResponseOperation(w http.ResponseWriter, r *ht
 		service.writeBackendFailure(w, err)
 		return
 	}
-	if response.StatusCode >= 200 && response.StatusCode < 300 && (action == "cancel" || r.Method == http.MethodDelete) {
+	if response.StatusCode >= 200 && response.StatusCode < 300 && action == "cancel" {
 		service.vllmResponses.forget(responseID)
 	}
 	if err := service.writeModelProxyResponse(w, response, target.publicID, true); err != nil {

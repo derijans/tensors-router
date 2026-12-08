@@ -67,6 +67,10 @@ type RuntimeConfig struct {
 	ReasoningEffort           string                 `json:"reasoning_effort"`
 	ToolsRuntime              string                 `json:"tools_runtime"`
 	Agent                     bool                   `json:"agent"`
+	UIAgent                   bool                   `json:"ui_agent"`
+	NoOpOffload               bool                   `json:"no_op_offload"`
+	Realtime                  bool                   `json:"realtime"`
+	DecisionType              string                 `json:"decision_type"`
 	AgentLoad                 string                 `json:"agentload"`
 	ModelsDir                 string                 `json:"models_dir"`
 	ModelsPreset              string                 `json:"models_preset"`
@@ -102,6 +106,10 @@ type RuntimeConfig struct {
 	SDParamsBackend           string                 `json:"sdparamsbackend"`
 	SDRPCServers              any                    `json:"sdrpcservers"`
 	SDMaxVRAM                 any                    `json:"sdmaxvram"`
+	SDMaxRAM                  any                    `json:"sdmaxram"`
+	SDLinearType              string                 `json:"sdlineartype"`
+	SDWeightResidencyTTL      *int                   `json:"sdweightresidencyttl"`
+	SDEagerLoad               *bool                  `json:"sdeagerload"`
 	SDAutoFit                 *bool                  `json:"sdautofit"`
 	SDConditioningCacheSize   *int                   `json:"sdconditioningcachesize"`
 	SDMaxPendingJobs          *int                   `json:"sdmaxpendingjobs"`
@@ -172,6 +180,8 @@ type RuntimeConfig struct {
 	VisionMinTokens           int                    `json:"visionmintokens"`
 	VisionMaxTokens           int                    `json:"visionmaxtokens"`
 	WhisperModel              string                 `json:"whispermodel"`
+	TranscribeModel           string                 `json:"transcribemodel"`
+	TranscribeAligner         string                 `json:"transcribealigner"`
 	TTSModel                  string                 `json:"ttsmodel"`
 	TTSWAVTokenizer           string                 `json:"ttswavtokenizer"`
 	TalkerModel               string                 `json:"talkermodel"`
@@ -205,6 +215,7 @@ type Capabilities struct {
 	Multimodal *MultimodalCapability `json:"multimodal,omitempty"`
 	Voice      *VoiceCapabilities    `json:"voice,omitempty"`
 	Music      *MusicCapabilities    `json:"music,omitempty"`
+	Decisions  *DecisionCapability   `json:"decisions,omitempty"`
 	Context    int                   `json:"context,omitempty"`
 }
 
@@ -244,16 +255,18 @@ type MultimodalCapability struct {
 }
 
 type VoiceCapabilities struct {
-	WhisperModel  string `json:"whisper_model,omitempty"`
-	VADModel      string `json:"vad_model,omitempty"`
-	TTSModel      string `json:"tts_model,omitempty"`
-	WAVTokenizer  string `json:"wav_tokenizer,omitempty"`
-	TalkerModel   string `json:"talker_model,omitempty"`
-	Code2WAVModel string `json:"code2wav_model,omitempty"`
-	Directory     string `json:"directory,omitempty"`
-	GPU           bool   `json:"gpu,omitempty"`
-	MaxLen        int    `json:"max_len,omitempty"`
-	Threads       int    `json:"threads,omitempty"`
+	WhisperModel      string `json:"whisper_model,omitempty"`
+	TranscribeAligner string `json:"transcribe_aligner,omitempty"`
+	VADModel          string `json:"vad_model,omitempty"`
+	TTSModel          string `json:"tts_model,omitempty"`
+	WAVTokenizer      string `json:"wav_tokenizer,omitempty"`
+	TalkerModel       string `json:"talker_model,omitempty"`
+	Code2WAVModel     string `json:"code2wav_model,omitempty"`
+	Directory         string `json:"directory,omitempty"`
+	GPU               bool   `json:"gpu,omitempty"`
+	MaxLen            int    `json:"max_len,omitempty"`
+	Threads           int    `json:"threads,omitempty"`
+	Realtime          bool   `json:"realtime,omitempty"`
 }
 
 type MusicCapabilities struct {
@@ -419,17 +432,21 @@ func capabilitiesFromMetadata(metadata configMetadata, hasLLM bool, hasImage boo
 	}
 	if hasVoice {
 		capabilities.Voice = &VoiceCapabilities{
-			WhisperModel:  strings.TrimSpace(metadata.WhisperModel),
-			VADModel:      strings.TrimSpace(metadata.WhisperCPPVADModel),
-			TTSModel:      strings.TrimSpace(metadata.TTSModel),
-			WAVTokenizer:  strings.TrimSpace(metadata.TTSWAVTokenizer),
-			TalkerModel:   strings.TrimSpace(metadata.TalkerModel),
-			Code2WAVModel: strings.TrimSpace(metadata.Code2WAVModel),
-			Directory:     strings.TrimSpace(metadata.TTSDir),
-			GPU:           metadata.TTSGPU,
-			MaxLen:        metadata.TTSMaxLen,
-			Threads:       metadata.TTSThreads,
+			WhisperModel:      metadata.TranscriptionModelPath(),
+			TranscribeAligner: strings.TrimSpace(metadata.TranscribeAligner),
+			VADModel:          strings.TrimSpace(metadata.WhisperCPPVADModel),
+			TTSModel:          strings.TrimSpace(metadata.TTSModel),
+			WAVTokenizer:      strings.TrimSpace(metadata.TTSWAVTokenizer),
+			TalkerModel:       strings.TrimSpace(metadata.TalkerModel),
+			Code2WAVModel:     strings.TrimSpace(metadata.Code2WAVModel),
+			Directory:         strings.TrimSpace(metadata.TTSDir),
+			GPU:               metadata.TTSGPU,
+			MaxLen:            metadata.TTSMaxLen,
+			Threads:           metadata.TTSThreads,
 		}
+	}
+	if metadata.Realtime {
+		capabilities.Voice = withRealtimeSessions(capabilities.Voice)
 	}
 	if hasMusic {
 		capabilities.Music = &MusicCapabilities{

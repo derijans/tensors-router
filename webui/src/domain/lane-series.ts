@@ -1,7 +1,7 @@
 import type { AnalyticsTimeline, LaneAccent, StackedSeries } from "../types";
 import { laneAccent } from "./lanes";
 
-export const timelineLanes = ["llm", "image", "voice", "embed", "music", "other"] as const;
+export const timelineLanes = ["llm", "image", "voice", "embed", "music", "decision", "other"] as const;
 
 export type TimelineLane = typeof timelineLanes[number];
 
@@ -11,6 +11,7 @@ export const timelineLaneLabels: Record<TimelineLane, string> = {
   voice: "Voice",
   embed: "Embed",
   music: "Music",
+  decision: "Decisions",
   other: "Other"
 };
 

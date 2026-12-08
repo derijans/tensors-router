@@ -123,8 +123,9 @@ func (service *Service) memoryFreedBy(target memoryFitTarget) (int64, int64) {
 	for _, runtime := range uniqueRuntimeList(runtimes) {
 		runtime.state.mu.Lock()
 		if runtime.state.filename != "" {
-			vramMB += runtime.state.vramLoadedMB
-			ramMB += runtime.state.ramLoadedMB
+			_, residentVRAMMB, residentRAMMB := runtime.state.residentFootprintLocked()
+			vramMB += residentVRAMMB
+			ramMB += residentRAMMB
 		}
 		runtime.state.mu.Unlock()
 	}

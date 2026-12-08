@@ -124,13 +124,12 @@ func (service *Service) resolveTransportRoute(r *http.Request, selector string) 
 			release:     func() {},
 		}, nil
 	}
-	if selector == "" && selectorlessVLLMPath(r.URL.Path) {
+	if selector == "" {
 		var err error
-		selector, err = service.selectSelectorlessVLLMModel(r.URL.Path)
+		selector, automaticallySelected, err = service.automaticModelSelector(r)
 		if err != nil {
 			return transportRoute{}, err
 		}
-		automaticallySelected = true
 	}
 	if selector == "" {
 		return transportRoute{}, transportRouteError{http.StatusBadRequest, "streaming_model_selector_required", transportbody.ErrSelectorRequired.Error()}
@@ -398,7 +397,7 @@ func (service *Service) resolveCatalogTextRoute(r *http.Request, publicID string
 	if err != nil {
 		return transportRoute{}, err
 	}
-	if !ok || !modelSupportsOpenAIPath(model, r.URL.Path) {
+	if !ok || !modelSupportsOpenAIPath(model, service.backendMode, r.URL.Path) {
 		return transportRoute{}, modelNotFoundRouteError(publicID)
 	}
 	mode, err := service.catalogModelBackendMode(model)

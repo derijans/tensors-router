@@ -23,9 +23,10 @@ import (
 )
 
 type signedReleaseManifest struct {
-	Schema     int                     `json:"schema"`
-	Repository string                  `json:"repository"`
-	Releases   []signedManifestRelease `json:"releases"`
+	Schema            int                     `json:"schema"`
+	Repository        string                  `json:"repository"`
+	PrereleaseChannel bool                    `json:"prerelease_channel,omitempty"`
+	Releases          []signedManifestRelease `json:"releases"`
 }
 
 type signedManifestRelease struct {
@@ -178,7 +179,7 @@ func releaseFromSignedManifest(content []byte, target downloadTarget, info hardw
 		return releases[left].PublishedAt.After(releases[right].PublishedAt)
 	})
 	for _, release := range releases {
-		if release.Prerelease && !includePrereleases {
+		if !manifest.accepts(release, includePrereleases) {
 			continue
 		}
 		assets := make([]githubAsset, len(release.Payloads))
@@ -198,6 +199,10 @@ func releaseFromSignedManifest(content []byte, target downloadTarget, info hardw
 		return resolvedRelease{ID: release.ID, Tag: release.Tag, Payloads: payloads}, nil
 	}
 	return resolvedRelease{}, fmt.Errorf("trusted %s manifest has no eligible release", target.Name)
+}
+
+func (manifest signedReleaseManifest) accepts(release signedManifestRelease, includePrereleases bool) bool {
+	return !release.Prerelease || includePrereleases || manifest.PrereleaseChannel
 }
 
 func normalizeRepositoryURL(value string) string {

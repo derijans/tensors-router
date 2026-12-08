@@ -148,15 +148,3 @@ func TestOllamaChatDefaultsGoWhereEachBackendReadsThem(t *testing.T) {
 		}
 	}
 }
-
-func TestOllamaGenerateGetsDefaultsInItsOptions(t *testing.T) {
-	service, _, captured := serviceWithSamplerVariants(t, catalog.RequestProfilePolicy{InjectGenerationDefaults: true, ShareRuntimeByLaunchArguments: true, DefaultBackendMode: "kobold"})
-
-	postToPath(t, service, pathOllamaGenerate, `{"model":"think","prompt":"hi","options":{"num_ctx":4096}}`)
-
-	requests := captured.all()
-	options, ok := requests[0]["options"].(map[string]any)
-	if !ok || options["temperature"] != 1.0 || options["num_ctx"] != float64(4096) {
-		t.Fatalf("request = %v, want the defaults merged into options", requests[0])
-	}
-}

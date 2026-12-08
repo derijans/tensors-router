@@ -137,7 +137,9 @@ func TestImageRequestLoadsImageOnlyConfig(t *testing.T) {
 }
 
 func TestImageDiscoveryEndpointsForwardWithoutModel(t *testing.T) {
-	endpoints := []string{"/sdapi/v1/loras", "/sdapi/v1/upscalers", "/sdapi/v1/schedulers", "/sdapi/v1/progress", "/sdapi/v1/get_last.json", "/sdcpp/v1/capabilities"}
+	endpoints := []string{"/sdapi/v1/loras", "/sdapi/v1/upscalers", "/sdapi/v1/schedulers", "/sdapi/v1/progress", "/sdapi/v1/get_last.json", "/sdcpp/v1/capabilities",
+		"/sdapi/v1/embeddings", "/sdapi/v1/hypernetworks", "/sdapi/v1/sd-modules", "/sdapi/v1/extensions", "/sdapi/v1/script-info", "/sdapi/v1/scripts",
+		"/sdapi/v1/samplers", "/sdapi/v1/latent-upscale-modes"}
 	for _, endpoint := range endpoints {
 		t.Run(endpoint, func(t *testing.T) {
 			var sawImageBackend bool
@@ -344,7 +346,7 @@ func sdcppJobImageHandler(t *testing.T, imageBackend **fakeBackend, jobPath stri
 		}
 		switch r.URL.Path {
 		case "/sdcpp/v1/img_gen":
-			requireBodyContains(t, body, `"model":"first-first"`, "job submit used wrong image model")
+			requireBodyLacks(t, body, `"model"`, "sd-server master-1121 rejects a string model in img_gen")
 			_, _ = w.Write([]byte(`{"job_id":"job-a"}`))
 		case "/v1/images/generations":
 			requireBodyContains(t, body, `"model":"second-second"`, "switch request used wrong image model")
@@ -417,5 +419,11 @@ func coldImageBackendHandler(t *testing.T, probes *atomic.Int32, generations *at
 		default:
 			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
+	}
+}
+
+func requireBodyLacks(t *testing.T, body []byte, fragment string, failure string) {
+	if strings.Contains(string(body), fragment) {
+		t.Fatalf("%s: %s", failure, string(body))
 	}
 }

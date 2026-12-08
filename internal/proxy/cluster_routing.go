@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strings"
 
-	"tensors-router/internal/backendmode"
 	"tensors-router/internal/catalog"
 	"tensors-router/internal/cluster"
 	"tensors-router/internal/recipes"
@@ -203,20 +202,8 @@ func clusterImageModelVisible(model cluster.Model, activeConfigFilename string) 
 	return model.Filename == activeConfigFilename
 }
 
-func modelSupportsOpenAIPath(model catalog.Model, path string) bool {
-	if backendmode.Normalize(model.BackendMode) == BackendModeVLLM {
-		return vllmTaskSupportsPath(model.VLLMTask, path)
-	}
-	if isEmbeddingsPath(path) {
-		if path == "/api/embed" {
-			return model.HasEmbeddings
-		}
-		return model.HasEmbeddings || model.HasLLM
-	}
-	if isCorePath(path) {
-		return model.HasLLM
-	}
-	return modelSupportsTextLane(model)
+func modelSupportsOpenAIPath(model catalog.Model, defaultMode string, path string) bool {
+	return catalogTextPathProfile(model, defaultMode).supportsOpenAIPath(path)
 }
 
 func modelSupportsAudioLane(model catalog.Model, lane string) bool {
@@ -241,17 +228,5 @@ func clusterModelNeedsPrimaryTextRuntime(model cluster.Model) bool {
 }
 
 func registryModelSupportsOpenAIPath(model cluster.Model, path string) bool {
-	if backendmode.Normalize(model.BackendMode) == BackendModeVLLM {
-		return vllmTaskSupportsPath(model.VLLMTask, path)
-	}
-	if isEmbeddingsPath(path) {
-		if path == "/api/embed" {
-			return model.HasEmbeddings
-		}
-		return model.HasEmbeddings || model.HasLLM
-	}
-	if isCorePath(path) {
-		return model.HasLLM
-	}
-	return model.HasLLM || model.HasEmbeddings || model.HasMultimodal
+	return clusterTextPathProfile(model).supportsOpenAIPath(path)
 }

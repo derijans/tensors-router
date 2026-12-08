@@ -26,7 +26,6 @@ func TestVLLMInferenceAllowlist(t *testing.T) {
 		{http.MethodPost, "/generative_scoring"},
 		{http.MethodGet, "/v1/responses/resp-1"},
 		{http.MethodPost, "/v1/responses/resp-1/cancel"},
-		{http.MethodDelete, "/v1/responses/resp-1"},
 	}
 	for _, route := range allowed {
 		if !vllmInferenceAllowed(route.method, route.path) {
@@ -40,6 +39,7 @@ func TestVLLMInferenceAllowlist(t *testing.T) {
 		{http.MethodPost, "/v1/load_lora_adapter"},
 		{http.MethodPost, "/sleep"},
 		{http.MethodPost, "/v1/responses/../cancel"},
+		{http.MethodDelete, "/v1/responses/resp_1"},
 	}
 	for _, route := range blocked {
 		if vllmInferenceAllowed(route.method, route.path) {
@@ -101,11 +101,18 @@ func TestVLLMTaskPathCompatibilityIsExact(t *testing.T) {
 		{"generate", "/cohere/v2/chat/render", true},
 		{"embedding", "/v1/responses/render", false},
 		{"embedding", "/cohere/v2/chat/render", false},
+		{"token_embed", pathEmbeddings, true},
+		{"token_embed", pathEmbedV2, false},
+		{"token_embed", "/v1/chat/completions", false},
+		{"token_classify", pathPooling, true},
+		{"token_classify", pathClassify, false},
+		{"embedding", pathPooling, true},
+		{"classification", pathPooling, true},
 	}
 	for _, test := range tests {
 		catalogModel := catalog.Model{BackendMode: BackendModeVLLM, VLLMTask: test.task, HasLLM: true, HasEmbeddings: true}
 		clusterModel := cluster.Model{BackendMode: BackendModeVLLM, VLLMTask: test.task, HasLLM: true, HasEmbeddings: true}
-		if got := modelSupportsOpenAIPath(catalogModel, test.path); got != test.want {
+		if got := modelSupportsOpenAIPath(catalogModel, "", test.path); got != test.want {
 			t.Errorf("catalog task=%s path=%s got=%t want=%t", test.task, test.path, got, test.want)
 		}
 		if got := registryModelSupportsOpenAIPath(clusterModel, test.path); got != test.want {

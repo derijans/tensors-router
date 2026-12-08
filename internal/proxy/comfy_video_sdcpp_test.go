@@ -83,7 +83,7 @@ func TestComfyVideoSDCPPRejectsAudioReferencesWithoutAnAudioComponent(t *testing
 	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	if response.Error.Code != sdcppUnsupportedMediaCode || !strings.Contains(response.Error.Message, "sdaudioencoder or sdaudiovae") {
+	if response.Error.Code != comfyUnsupportedMediaCode || !strings.Contains(response.Error.Message, "sdaudioencoder or sdaudiovae") {
 		t.Fatalf("error = %+v, want an explicit unsupported_media rejection naming the audio components", response.Error)
 	}
 }

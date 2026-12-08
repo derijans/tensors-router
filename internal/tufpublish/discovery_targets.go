@@ -55,9 +55,14 @@ func upstreamTarget(ctx context.Context, client *http.Client, source Source) ([]
 	if err != nil {
 		return nil, err
 	}
+	return releaseManifest(source, selectedRelease, selectedAsset, digest, length)
+}
+
+func releaseManifest(source Source, selectedRelease release, selectedAsset asset, digest string, length int64) ([]byte, error) {
 	return json.MarshalIndent(manifest{
-		Schema:     1,
-		Repository: source.Repository,
+		Schema:            1,
+		Repository:        source.Repository,
+		PrereleaseChannel: source.IncludePrereleases,
 		Releases: []manifestRelease{{
 			ID:          fmt.Sprint(selectedRelease.ID),
 			Tag:         selectedRelease.Tag,

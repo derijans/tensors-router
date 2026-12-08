@@ -19,7 +19,7 @@ func (service *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writer.Finish()
 }
 func (service *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
-	if service.serveVLLMSessionPaths(w, r) {
+	if service.serveSessionPaths(w, r) {
 		return
 	}
 	if rejectOllamaMethod(w, r) || rejectOpenAIMethod(w, r) {
@@ -43,9 +43,9 @@ func (service *Service) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	openai.WriteEndpointNotFound(w)
 }
 
-func (service *Service) serveVLLMSessionPaths(w http.ResponseWriter, r *http.Request) bool {
+func (service *Service) serveSessionPaths(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path == "/v1/realtime" {
-		service.handleVLLMRealtime(w, r)
+		service.handleRealtime(w, r)
 		return true
 	}
 	if _, _, responseOperation := vllmResponseOperation(r.URL.Path); responseOperation {
@@ -64,10 +64,10 @@ func (service *Service) serveRouterPaths(w http.ResponseWriter, r *http.Request)
 		service.routes.serve(w, r)
 	case strings.HasPrefix(path, siteWebUIProxyPrefix):
 		service.webUI.handleSiteWebUIProxy(w, r)
-	case strings.HasPrefix(path, "/api/admin/") || isSDServerModelManagementPath(path):
+	case strings.HasPrefix(path, "/api/admin/"):
 		openai.WriteEndpointNotFound(w)
 	default:
-		return false
+		return rejectBlockedSDServerPath(w, path)
 	}
 	return true
 }
@@ -85,6 +85,8 @@ func (service *Service) serveCompatibilityPaths(w http.ResponseWriter, r *http.R
 		service.handleImageModels(w)
 	case path == "/sdapi/v1/options":
 		service.handleImageOptions(w, r)
+	case r.Method == http.MethodPost && path == sdapiInterruptPath:
+		service.handleImageInterrupt(w, r)
 	case r.Method == http.MethodPost && path == "/sdapi/v1/refresh-checkpoints":
 		openai.WriteJSON(w, http.StatusOK, map[string]any{})
 	default:

@@ -37,6 +37,8 @@ type Params struct {
 	EndFrame        string
 	ReferenceImages []string
 	ReferenceAudios []string
+	ControlVideo    string
+	ReferenceVideos []string
 	LoRAs           []LoRA
 }
 

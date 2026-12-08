@@ -37,8 +37,8 @@ var generationDefaultsTopLevelPaths = map[string]bool{
 
 func generationDefaultsForRequest(path string, profile catalog.ChatTemplateProfile) *transportbody.GenerationDefaultsRewrite {
 	defaults := profile.GenerationDefaults()
-	backendReadsTopLevel := generationDefaultsTopLevelPaths[path] || (path == pathOllamaChat && defaults.OllamaChatReadsTopLevel)
 	ollamaRequest := path == pathOllamaGenerate || path == pathOllamaChat
+	backendReadsTopLevel := generationDefaultsTopLevelPaths[path] || (ollamaRequest && defaults.OllamaReadsTopLevel)
 	switch {
 	case backendReadsTopLevel && len(defaults.TopLevel) > 0:
 		return &transportbody.GenerationDefaultsRewrite{Defaults: jsonFields(defaults.TopLevel), Overwrite: defaults.Overwrite}

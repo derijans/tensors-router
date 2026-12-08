@@ -605,7 +605,7 @@ func (registry *Registry) musicReplicasLocked(publicID string) []Model {
 
 func (registry *Registry) embeddingModelSelectableLocked(model Model, publicID string) bool {
 	if model.PublicID == publicID {
-		return model.HasEmbeddings || model.HasLLM
+		return model.HasEmbeddings || model.Capabilities.GeneratesText(model.HasLLM)
 	}
 	return model.HasEmbeddings && model.PublicImageID == publicID
 }

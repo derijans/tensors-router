@@ -68,3 +68,34 @@ func TestDecodeRuntimeConfigRejectsStringGPULayers(t *testing.T) {
 		t.Fatal("expected a decode error for a string gpulayers value")
 	}
 }
+
+func TestVLLMTokenEmbeddingTaskIsAnEmbeddingsModel(t *testing.T) {
+	model := vllmModelForTask(t, "pooling", "token_embed")
+	if !model.HasEmbeddings || model.HasLLM || model.HasVoice {
+		t.Fatalf("token_embed capabilities embeddings=%t llm=%t voice=%t, want embeddings only", model.HasEmbeddings, model.HasLLM, model.HasVoice)
+	}
+}
+
+func TestVLLMTokenClassifyTaskIsAPoolingModel(t *testing.T) {
+	model := vllmModelForTask(t, "pooling", "token_classify")
+	if !model.HasEmbeddings || model.HasLLM {
+		t.Fatalf("token_classify capabilities embeddings=%t llm=%t, want pooling only", model.HasEmbeddings, model.HasLLM)
+	}
+}
+
+func TestVLLMTranscriptionRunnerStaysOnTheVoiceLane(t *testing.T) {
+	model := vllmModelForTask(t, "transcription", "")
+	if !model.HasVoice || model.HasLLM || model.VLLMTask != "transcription" {
+		t.Fatalf("transcription runner voice=%t llm=%t task=%q, want voice lane", model.HasVoice, model.HasLLM, model.VLLMTask)
+	}
+}
+
+func vllmModelForTask(t *testing.T, runner string, task string) Model {
+	t.Helper()
+	metadata := configMetadata{}
+	metadata.VLLM.Runner = runner
+	metadata.VLLM.Task = task
+	var model Model
+	applyVLLMMetadata(&model, metadata)
+	return model
+}

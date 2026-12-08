@@ -55,7 +55,9 @@ const laneAccentByName: Record<string, LaneAccent> = {
   transcription: "lane-voice",
   embed: "lane-embed",
   embeddings: "lane-embed",
-  music: "lane-music"
+  music: "lane-music",
+  decision: "lane-decision",
+  decisions: "lane-decision"
 };
 
 export function laneAccent(lane: string): LaneAccent {

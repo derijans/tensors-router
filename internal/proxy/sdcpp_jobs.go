@@ -25,6 +25,7 @@ type sdcppJobTarget struct {
 	backendMode    string
 	remote         bool
 	nodeURL        string
+	backendJob     sdcppBackendJob
 }
 
 type sdcppJobStore struct {
@@ -111,12 +112,21 @@ func (service *Service) responseWithSdcppJobTracking(response *http.Response, ta
 		return response
 	}
 	_ = originalBody.Close()
-	if jobID := sdcppJobIDFromResponse(body); jobID != "" {
-		service.sdcppJobs.remember(jobID, target)
-	}
+	body = service.trackSdcppJobSubmission(body, target)
+	response.Header.Del(headerContentLength)
 	response.Body = io.NopCloser(bytes.NewReader(body))
 	response.ContentLength = int64(len(body))
 	return response
+}
+
+func (service *Service) trackSdcppJobSubmission(body []byte, target sdcppJobTarget) []byte {
+	if target.issuesKoboldJobAliases() {
+		return service.aliasKoboldJobSubmission(body, target)
+	}
+	if jobID := sdcppJobIDFromResponse(body); jobID != "" {
+		service.sdcppJobs.remember(jobID, target)
+	}
+	return body
 }
 
 func isSdcppJobSubmissionPath(path string) bool {

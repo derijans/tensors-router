@@ -94,7 +94,7 @@ func newManager(config ProcessConfig, role string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := backendendpoint.RejectConflictingArgs(config.ExtraArgs, "--host", "--port"); err != nil {
+	if err := rejectForbiddenLaunchArgs(config.ExtraArgs); err != nil {
 		return nil, err
 	}
 	if config.Multiuser < 1 {
@@ -283,7 +283,7 @@ func (manager *Manager) spawnLocked(ctx context.Context) error {
 		stderr = io.MultiWriter(stderr, logFile)
 	}
 
-	cmd := exec.Command(manager.config.BinaryPath, manager.LaunchArguments()...)
+	cmd := manager.launchCommand()
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 

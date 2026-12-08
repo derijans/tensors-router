@@ -30,7 +30,7 @@ func (webUI *webUIProxy) handleSiteWebUIProxy(w http.ResponseWriter, r *http.Req
 		openai.WriteError(w, http.StatusNotFound, "not_found", "webui not found")
 		return
 	}
-	if rejectDirectModelManagement(w, definition, strippedPath) {
+	if rejectBlockedWebUIPath(w, definition, strippedPath) {
 		return
 	}
 	if !webUI.session.isEnabled(definition.kind) {
@@ -43,7 +43,7 @@ func (webUI *webUIProxy) handleSiteWebUIProxy(w http.ResponseWriter, r *http.Req
 		return
 	}
 	defer release()
-	body, err := readProxyRequestBody(r)
+	body, err := webUIRequestBody(r, definition, strippedPath)
 	if err != nil {
 		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return
@@ -67,7 +67,7 @@ func (webUI *webUIProxy) handleNodeWebUIProxy(w http.ResponseWriter, r *http.Req
 		openai.WriteError(w, http.StatusNotFound, "not_found", "webui not found")
 		return
 	}
-	if rejectDirectModelManagement(w, definition, strippedPath) {
+	if rejectBlockedWebUIPath(w, definition, strippedPath) {
 		return
 	}
 	route, release, ok := webUI.acquireLocalWebUIProxyRoute(r.Context(), definition)
@@ -76,7 +76,7 @@ func (webUI *webUIProxy) handleNodeWebUIProxy(w http.ResponseWriter, r *http.Req
 		return
 	}
 	defer release()
-	body, err := readProxyRequestBody(r)
+	body, err := webUIRequestBody(r, definition, strippedPath)
 	if err != nil {
 		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return
@@ -94,16 +94,19 @@ func (webUI *webUIProxy) handleNodeWebUIProxy(w http.ResponseWriter, r *http.Req
 	}
 }
 
-func rejectDirectModelManagement(w http.ResponseWriter, definition webUIDefinition, strippedPath string) bool {
-	switch {
-	case definition.kind == "whispercpp" && webUIPathIs(strippedPath, "/load", "/load/"):
+func rejectBlockedWebUIPath(w http.ResponseWriter, definition webUIDefinition, strippedPath string) bool {
+	switch definition.kind {
+	case "whispercpp":
+		if !webUIPathIs(strippedPath, "/load", "/load/") {
+			return false
+		}
 		openai.WriteError(w, http.StatusNotFound, "not_found", "direct whisper-server model loading is disabled")
-	case definition.kind == "sdcpp" && isSDServerModelManagementPath(strippedPath):
-		openai.WriteError(w, http.StatusNotFound, "not_found", "direct sd-server model management is disabled")
+		return true
+	case "sdcpp":
+		return rejectBlockedSDServerPath(w, strippedPath)
 	default:
 		return false
 	}
-	return true
 }
 
 func (webUI *webUIProxy) acquireWebUIProxyRoute(ctx context.Context, definition webUIDefinition) (cluster.Route, func(), bool) {
@@ -191,12 +194,13 @@ func (webUI *webUIProxy) forwardLocalWebUIProxy(ctx context.Context, original *h
 	}
 	backendPath := webUIBackendPath(definition, strippedPath)
 	body, usageInjected := injectStreamUsageOption(body, backendPath, definition.backendMode)
+	client := webUI.deps.backendHTTPClient(runtime.backend)
 	send := func() (*http.Response, error) {
-		return webUI.forwardWebUIRequestBody(ctx, original, runtime.backend.URL(), backendPath, body)
+		return webUI.forwardWebUIRequestBody(ctx, client, original, runtime.backend.URL(), backendPath, body)
 	}
 	var response *http.Response
 	if report, ok := koboldStreamUsageReporterFor(backendPath, runtime.mode, body); ok {
-		response, err = forwardReportingKoboldStreamUsage(ctx, koboldPerfReader{client: webUI.deps.httpClient(), backendURL: runtime.backend.URL()}, report, send)
+		response, err = forwardReportingKoboldStreamUsage(ctx, koboldPerfReader{client: client, backendURL: runtime.backend.URL()}, report, send)
 	} else {
 		response, err = send()
 	}
@@ -219,7 +223,7 @@ func (webUI *webUIProxy) forwardRemoteWebUIProxy(ctx context.Context, original *
 		return nil, err
 	}
 	targetPath := nodeWebUIProxyURL(definition, strippedPath)
-	response, err := webUI.forwardWebUIRequestBody(ctx, original, parsedBaseURL, targetPath, body)
+	response, err := webUI.forwardWebUIRequestBody(ctx, webUI.deps.httpClient(), original, parsedBaseURL, targetPath, body)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +243,7 @@ func (webUI *webUIProxy) lockWebUIRoute(ctx context.Context, definition webUIDef
 	return runtime, release, nil
 }
 
-func (webUI *webUIProxy) forwardWebUIRequestBody(ctx context.Context, original *http.Request, baseURL *url.URL, path string, body []byte) (*http.Response, error) {
+func (webUI *webUIProxy) forwardWebUIRequestBody(ctx context.Context, client *http.Client, original *http.Request, baseURL *url.URL, path string, body []byte) (*http.Response, error) {
 	target := *baseURL
 	target.Path = joinPath(target.Path, path)
 	target.RawQuery = original.URL.RawQuery
@@ -252,7 +256,7 @@ func (webUI *webUIProxy) forwardWebUIRequestBody(ctx context.Context, original *
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	request.Host = target.Host
-	return webUI.deps.httpClient().Do(request)
+	return client.Do(request)
 }
 
 func readProxyRequestBody(original *http.Request) ([]byte, error) {

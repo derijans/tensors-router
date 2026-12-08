@@ -107,7 +107,7 @@ func (service *Service) guardianCandidates() []siteapi.GuardianCandidate {
 }
 
 func guardianEligible(model cluster.Model) bool {
-	return model.HasLLM && model.HasMultimodal && !model.Disabled
+	return model.Capabilities.GeneratesText(model.HasLLM) && model.HasMultimodal && !model.Disabled
 }
 
 func (service *Service) saveGuardianModel(w http.ResponseWriter, r *http.Request) {

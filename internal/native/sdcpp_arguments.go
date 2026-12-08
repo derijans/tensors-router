@@ -9,6 +9,9 @@ import (
 )
 
 func sdcppArguments(metadata catalog.RuntimeConfig, target launchTarget) ([]string, error) {
+	if err := validateSDCPPRemovedOptions(metadata); err != nil {
+		return nil, err
+	}
 	modelPath := metadata.ImageModelPath()
 	if modelPath == "" {
 		return nil, fmt.Errorf("sd.cpp config has no image model path")
@@ -17,6 +20,7 @@ func sdcppArguments(metadata catalog.RuntimeConfig, target launchTarget) ([]stri
 		"--listen-ip", target.host,
 		"--listen-port", target.port,
 		"--model", modelPath,
+		"--no-media-view",
 	}
 	appendStringArg(&args, "--log-level", metadata.SDLogLevel)
 	appendOptionalIntArg(&args, "--max-pending-jobs", metadata.SDMaxPendingJobs)
@@ -32,7 +36,6 @@ func appendSDCPPComponentArguments(args *[]string, metadata catalog.RuntimeConfi
 	appendStringArg(args, "--vae", metadata.SDVAE)
 	appendStringArg(args, "--audio-vae", metadata.SDAudioVAE)
 	appendStringArg(args, "--audio-encoder", metadata.SDAudioEncoder)
-	appendStringArg(args, "--photo-maker", metadata.SDPhotoMaker)
 	appendStringArg(args, "--diffusion-model", metadata.SDDiffusionModel)
 	appendStringArg(args, "--high-noise-diffusion-model", metadata.SDHighNoiseDiffusionModel)
 	appendStringArg(args, "--uncond-diffusion-model", metadata.SDUncondDiffusionModel)
@@ -43,14 +46,8 @@ func appendSDCPPComponentArguments(args *[]string, metadata catalog.RuntimeConfi
 	appendStringArg(args, "--llm_vision", metadata.SDLLMVision)
 	appendStringArg(args, "--tokenizer", metadata.SDTokenizer)
 	appendStringArg(args, "--clip_vision", metadata.SDClipVision)
-	appendStringArg(args, "--ip-adapter", metadata.SDIPAdapter)
-	appendStringArg(args, "--motion-module", metadata.SDMotionModule)
 	appendStringListArg(args, "--embeddings-connectors", metadata.SDEmbeddingsConnectors)
 	appendStringArg(args, "--control-net", metadata.SDControlNet)
-	appendStringArg(args, "--pulid-weights", metadata.SDPulidWeights)
-	appendStringArg(args, "--pulid-id-embedding", metadata.SDPulidIDEmbedding)
-	appendFloatArg(args, "--pulid-id-weight", metadata.SDPulidIDWeight)
-	appendStringArg(args, "--upscale-model", metadata.SDUpscaler)
 	appendStringArg(args, "--model-args", metadata.SDModelArgs)
 }
 
@@ -58,7 +55,7 @@ func appendSDCPPPlacementArguments(args *[]string, metadata catalog.RuntimeConfi
 	appendStringArg(args, "--backend", metadata.SDBackend)
 	appendStringArg(args, "--params-backend", metadata.SDParamsBackend)
 	appendStringListArg(args, "--rpc-servers", metadata.SDRPCServers)
-	appendStringArg(args, "--max-vram", nativeSingleString(metadata.SDMaxVRAM))
+	appendSDCPPMemoryArguments(args, metadata)
 	appendOnOffArg(args, "--auto-fit", metadata.SDAutoFit)
 	appendStringArg(args, splitModeFlag, metadata.SDSplitMode)
 	appendStringListArg(args, "--tensor-type-rules", metadata.SDTensorTypeRules)
@@ -81,7 +78,8 @@ func appendSDCPPComputeArguments(args *[]string, metadata catalog.RuntimeConfig)
 	appendFloatArg(args, "--linear-scale", metadata.SDLinearScale)
 	appendFloatArg(args, "--attn-scale", metadata.SDAttnScale)
 	appendStringArg(args, "--type", metadata.SDType)
-	appendStringArg(args, "--prediction", metadata.SDPrediction)
+	appendStringArg(args, "--linear-type", metadata.SDLinearType)
+	appendStringArg(args, "--prediction", sdcppPrediction(metadata.SDPrediction))
 	appendStringArg(args, "--lora-apply-mode", metadata.SDLoRAApplyMode)
 }
 
@@ -125,12 +123,10 @@ func appendSDCPPGenerationDefaults(args *[]string, metadata catalog.RuntimeConfi
 	}
 	appendStringArg(args, "--extra-tiling-args", metadata.SDExtraTilingArgs)
 	appendStringArg(args, "--sampling-method", metadata.SDSamplingMethod)
-	appendStringArg(args, "--high-noise-sampling-method", metadata.SDHighNoiseSamplingMethod)
 	appendStringArg(args, "--scheduler", metadata.SDScheduler)
 	appendStringArg(args, "--extra-sample-args", metadata.SDExtraSampleArgs)
 	appendStringArg(args, "--rng", metadata.SDRNG)
 	appendStringArg(args, "--sampler-rng", metadata.SDSamplerRNG)
 	appendStringArg(args, "--cache-mode", metadata.SDCacheMode)
 	appendStringArg(args, "--cache-option", metadata.SDCacheOption)
-	appendJoinedStringListArg(args, "--image-preprocess", metadata.SDImagePreprocess, ";")
 }

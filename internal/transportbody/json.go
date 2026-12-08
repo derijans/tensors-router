@@ -39,6 +39,7 @@ type StringReplacement struct {
 type JSONRewrite struct {
 	Replacements       map[string]StringReplacement
 	Insertions         map[string]string
+	DropRootFields     map[string]bool
 	EscapeHTML         bool
 	ChatTemplateKwargs *ChatTemplateKwargsRewrite
 	GenerationDefaults *GenerationDefaultsRewrite
@@ -113,6 +114,7 @@ type jsonContainer struct {
 	chatTemplateKwargsSeen   bool
 	generationDefaultsTarget bool
 	seenGenerationDefaults   map[string]bool
+	droppingField            bool
 }
 
 type jsonProcessor struct {
@@ -126,6 +128,9 @@ type jsonProcessor struct {
 
 	generationDefaults    *generationDefaults
 	generationOptionsSeen bool
+
+	keptWriter    *bufio.Writer
+	discardWriter *bufio.Writer
 }
 
 func processJSON(source io.Reader, destination io.Writer, rewrite JSONRewrite) (JSONFields, error) {
@@ -157,7 +162,7 @@ func runJSONProcessor(reader *bufio.Reader, writer *bufio.Writer, rewrite JSONRe
 		processor.rewrite.Replacements = map[string]StringReplacement{}
 	}
 	err = processor.run()
-	flushErr := processor.writer.Flush()
+	flushErr := processor.outputWriter().Flush()
 	if err != nil {
 		return processor.fields, err
 	}
@@ -375,8 +380,16 @@ func (processor *jsonProcessor) assignPrimitive(path string, token []byte) {
 	}
 }
 
-func replacementPath(path string) bool {
+func selectorPath(path string) bool {
 	return path == PathModel || path == PathImageModel || path == PathOverrideImageModel
+}
+
+func (processor *jsonProcessor) replacesStringAt(path string) bool {
+	if selectorPath(path) {
+		return true
+	}
+	_, replaced := processor.rewrite.Replacements[path]
+	return replaced && path != ""
 }
 
 func decodeJSONString(raw []byte) (string, error) {

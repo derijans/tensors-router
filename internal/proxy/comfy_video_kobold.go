@@ -14,6 +14,7 @@ import (
 const (
 	koboldVideoGenerationPath   = "/sdapi/v1/txt2img"
 	koboldMJPGAVIVideoOutput    = 1
+	koboldMinVideoFrames        = 2
 	koboldMaxVideoFrames        = 480
 	koboldMaxReferenceImages    = 4
 	koboldTooManyReferencesCode = "too_many_reference_images"
@@ -40,6 +41,17 @@ func (service *Service) generateKoboldVideo(ctx context.Context, model catalog.M
 	return base64.StdEncoding.DecodeString(extraData)
 }
 
+func (service *Service) koboldVideoBackendBody(params comfyvideo.Params) ([]byte, error) {
+	if err := refuseKoboldVideoUploads(params); err != nil {
+		return nil, err
+	}
+	media, err := service.comfyVideoJobs.resolveWorkflowMedia(params)
+	if err != nil {
+		return nil, err
+	}
+	return buildKoboldVideoRequest(params, media)
+}
+
 func buildKoboldVideoRequest(params comfyvideo.Params, media comfyVideoMedia) ([]byte, error) {
 	if len(media.referenceImages) > koboldMaxReferenceImages {
 		return nil, &comfyVideoRequestError{
@@ -55,7 +67,7 @@ func buildKoboldVideoRequest(params comfyvideo.Params, media comfyVideoMedia) ([
 		"steps":             params.Steps,
 		"cfg_scale":         params.CFG,
 		"seed":              params.Seed,
-		"frames":            min(max(params.Frames, 1), koboldMaxVideoFrames),
+		"frames":            min(max(params.Frames, koboldMinVideoFrames), koboldMaxVideoFrames),
 		"fps":               params.FPS,
 		"video_output_type": koboldMJPGAVIVideoOutput,
 	}
@@ -76,7 +88,21 @@ func buildKoboldVideoRequest(params comfyvideo.Params, media comfyVideoMedia) ([
 func koboldExtraImages(media comfyVideoMedia) []string {
 	extraImages := base64Images(media.referenceImages)
 	for _, audio := range media.referenceAudios {
-		extraImages = append(extraImages, audioDataURL(audio))
+		extraImages = append(extraImages, mediaDataURL(audio))
 	}
 	return extraImages
+}
+
+func refuseKoboldVideoUploads(params comfyvideo.Params) error {
+	videoCount := len(params.ReferenceVideos)
+	if params.ControlVideo != "" {
+		videoCount++
+	}
+	if videoCount == 0 {
+		return nil
+	}
+	return &comfyVideoRequestError{
+		code:    comfyUnsupportedMediaCode,
+		message: fmt.Sprintf("koboldcpp has no video inputs; the workflow loads %d uploaded video(s)", videoCount),
+	}
 }

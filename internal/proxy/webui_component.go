@@ -25,6 +25,7 @@ type webUIDeps interface {
 	clusterIdentity() clusterIdentity
 	nodeProxyToken() string
 	httpClient() *http.Client
+	backendHTTPClient(backend Backend) *http.Client
 	writeClientError(w http.ResponseWriter, status int, errorType string, err error)
 	loggedClientErrorMessage(err error) string
 }

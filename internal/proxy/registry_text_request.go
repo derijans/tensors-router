@@ -32,7 +32,7 @@ type registryForward struct {
 	complete func()
 }
 
-func (service *Service) handleRegistryModelRequest(w http.ResponseWriter, r *http.Request, body []byte, publicID string) {
+func (service *Service) handleRegistryModelRequest(w http.ResponseWriter, r *http.Request, body []byte, publicID string, insertModel bool) {
 	hint := service.scheduler.textWorkHint(service.nodeID, publicID, int64(len(body)), body)
 	model, route, release, ok := service.acquireRegistryModelRoute(r, publicID)
 	if !ok {
@@ -45,7 +45,7 @@ func (service *Service) handleRegistryModelRequest(w http.ResponseWriter, r *htt
 		return
 	}
 	acquired := acquiredRegistryRoute{publicID: publicID, model: model, route: route, release: release}
-	service.handleAcquiredRegistryModelRequest(w, r, body, acquired, false, hint)
+	service.handleAcquiredRegistryModelRequest(w, r, body, acquired, insertModel, hint)
 }
 
 func (service *Service) handleAcquiredRegistryModelRequest(w http.ResponseWriter, r *http.Request, body []byte, acquired acquiredRegistryRoute, insertModel bool, workHint requestWorkHint) {

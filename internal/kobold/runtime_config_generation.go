@@ -32,7 +32,7 @@ func (manager *Manager) runtimeConfig(filename string) (string, string, catalog.
 	if err != nil {
 		return "", "", catalog.RuntimeConfig{}, err
 	}
-	if err := rejectKoboldAgent(filename, metadata); err != nil {
+	if err := rejectKoboldUnsupportedFields(filename, content); err != nil {
 		return "", "", catalog.RuntimeConfig{}, err
 	}
 	if !metadata.RunEmbedSeparate && manager.role == embeddingsRole {
@@ -61,11 +61,16 @@ func (manager *Manager) runtimeConfig(filename string) (string, string, catalog.
 	return filepath.Join(routerRuntimeDirectory, runtimeName), runtimePath, metadata, nil
 }
 
-func rejectKoboldAgent(filename string, metadata catalog.RuntimeConfig) error {
-	if !metadata.Agent && strings.TrimSpace(metadata.AgentLoad) == "" {
+func rejectKoboldUnsupportedFields(filename string, content []byte) error {
+	var values map[string]json.RawMessage
+	if err := json.Unmarshal(content, &values); err != nil {
+		return err
+	}
+	found, ok := catalog.FirstKoboldUnsupportedField(values)
+	if !ok {
 		return nil
 	}
-	return fmt.Errorf("config %q sets agent or agentload; KoboldCpp opens an agent terminal and raises the context to 32768 for it, which the router does not support", filename)
+	return fmt.Errorf("config %q sets %s: %s", filename, strings.Join(found.Field.Keys, " or "), found.Field.Reason)
 }
 
 func (manager *Manager) leavesGenerationDefaultsToRouter(content []byte) bool {

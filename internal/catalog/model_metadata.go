@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"tensors-router/internal/modelassets"
+	"tensors-router/internal/vllm"
 )
 
 func (catalog *Catalog) withMetadata(model Model, includeModelHash bool) Model {
@@ -40,6 +41,7 @@ func (catalog *Catalog) withMetadata(model Model, includeModelHash bool) Model {
 		applyImageIdentity(&model, metadata, options)
 	}
 	model.Capabilities = capabilitiesFromMetadata(metadata, model.HasLLM, model.HasImage, model.HasEmbeddings, model.HasMultimodal, model.HasVoice, model.HasMusic)
+	catalog.applyDecisionCapability(&model, metadata)
 	model.ConfigHash = ConfigHash(content)
 	model.ModelHash = catalog.modelHash(content, includeModelHash)
 	return model
@@ -64,7 +66,7 @@ func applyComponentPresence(model *Model, metadata configMetadata, options map[s
 	model.HasImage = metadata.ImageModelPath() != "" || portableModelField(options, imageModelFields...)
 	model.HasEmbeddings = strings.TrimSpace(metadata.EmbeddingsModel) != "" || portableModelField(options, "embeddingsmodel")
 	model.HasMultimodal = modelHasValue(metadata.MMProj) || portableModelField(options, "mmproj")
-	model.HasVoice = hasVoiceModel(metadata) || portableModelField(options, "whispermodel", "whispercpp_vad_model", "ttsmodel", "ttswavtokenizer", "talkermodel", "code2wavmodel")
+	model.HasVoice = hasVoiceModel(metadata) || portableModelField(options, "whispermodel", "transcribemodel", "whispercpp_vad_model", "ttsmodel", "ttswavtokenizer", "talkermodel", "code2wavmodel")
 	model.HasMusic = hasMusicModel(metadata) || portableModelField(options, "musicllm", "musicembeddings", "musicdiffusion", "musicvae")
 	model.HasLLM = hasLLMModel(metadata) || portableModelField(options, "model", "model_param", "draftmodel")
 	if model.HasLLM {
@@ -105,13 +107,13 @@ func applyVLLMMetadata(model *Model, metadata configMetadata) {
 		servedNames = append(servedNames, adapter.Name)
 	}
 	model.ServedNames = normalizedServedNames(servedNames)
-	switch model.VLLMTask {
-	case "generate", "generation", "text", "chat", "multimodal", "generative_scoring":
+	switch vllm.ClassifyTask(model.VLLMTask) {
+	case vllm.TaskFamilyGeneration:
 		model.HasLLM = true
 		model.HasMultimodal = model.VLLMTask == "multimodal"
-	case "embed", "embedding", "embeddings", "classify", "classification", "score", "scoring", "reward", "rerank", "pooling":
+	case vllm.TaskFamilyPooling:
 		model.HasEmbeddings = true
-	case "speech", "transcription", "translation", "realtime":
+	case vllm.TaskFamilySpeech:
 		model.HasVoice = true
 	}
 	model.Size = 0
@@ -180,7 +182,7 @@ func hasLLMModel(metadata configMetadata) bool {
 }
 
 func hasVoiceModel(metadata configMetadata) bool {
-	return strings.TrimSpace(metadata.WhisperModel) != "" ||
+	return metadata.TranscriptionModelPath() != "" ||
 		strings.TrimSpace(metadata.TTSModel) != "" ||
 		strings.TrimSpace(metadata.TTSWAVTokenizer) != "" ||
 		strings.TrimSpace(metadata.TalkerModel) != "" ||

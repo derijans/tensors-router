@@ -232,3 +232,60 @@ func TestBuildSnapshotDirectoryIdentityIncludesSymlinkedShards(t *testing.T) {
 		t.Fatalf("a symlinked shard must count toward the directory identity: %s != %s", linked.SHA256, copied.SHA256)
 	}
 }
+
+func TestBuildSnapshotHashesTranscriptionModelAndAligner(t *testing.T) {
+	dir := t.TempDir()
+	transcribeModel := filepath.Join(dir, "private-qwen3-asr.gguf")
+	transcribeAligner := filepath.Join(dir, "private-qwen3-aligner.gguf")
+	if err := os.WriteFile(transcribeModel, []byte("asr"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(transcribeAligner, []byte("aligner"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(dir, "kobold.kcpps")
+	content, err := json.Marshal(map[string]any{"transcribemodel": transcribeModel, "transcribealigner": transcribeAligner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := BuildSnapshot(configPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles := map[string]bool{}
+	for _, asset := range snapshot.Assets {
+		roles[asset.Role] = true
+	}
+	if !roles["transcribemodel"] || !roles["transcribealigner"] {
+		t.Fatalf("transcription model and aligner must be content-identified assets: %#v", snapshot.Assets)
+	}
+	for _, forbidden := range []string{"private-qwen3-asr", "private-qwen3-aligner"} {
+		if strings.Contains(string(snapshot.JSON), forbidden) {
+			t.Fatalf("snapshot leaked %q: %s", forbidden, snapshot.JSON)
+		}
+	}
+}
+
+func TestBuildSnapshotRedactsKoboldWorkerKeys(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "kobold.kcpps")
+	content, err := json.Marshal(map[string]any{"beavernetkey": "beaver-worker-secret", "hordekey": "horde-worker-secret", "threads": 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := BuildSnapshot(configPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"beaver-worker-secret", "horde-worker-secret"} {
+		if strings.Contains(string(snapshot.JSON), secret) {
+			t.Fatalf("snapshot stored worker key %q: %s", secret, snapshot.JSON)
+		}
+	}
+}

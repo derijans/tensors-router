@@ -41,7 +41,7 @@ func TestParseWorkflowReportsNoMediaForTextToVideo(t *testing.T) {
 		"2": Node{ClassType: "SaveWEBM", Inputs: map[string]any{"images": link("1")}},
 	}
 	params := parseOrFatal(t, graph)
-	if params.StartFrame != "" || params.EndFrame != "" || len(params.ReferenceImages) != 0 || len(params.ReferenceAudios) != 0 || len(params.LoRAs) != 0 {
+	if params.StartFrame != "" || params.EndFrame != "" || len(params.ReferenceImages) != 0 || len(params.ReferenceAudios) != 0 || len(params.LoRAs) != 0 || params.ControlVideo != "" || len(params.ReferenceVideos) != 0 {
 		t.Fatalf("text-to-video must carry no media, got %#v", params)
 	}
 }
@@ -110,5 +110,49 @@ func TestParseWorkflowKeepsTheSoundToVideoReferenceImageAsAReference(t *testing.
 	params := parseOrFatal(t, graph)
 	if !slices.Equal(params.ReferenceImages, []string{"speaker.png"}) || !slices.Equal(params.ReferenceAudios, []string{"speech.flac"}) {
 		t.Fatalf("got refs=%v audios=%v", params.ReferenceImages, params.ReferenceAudios)
+	}
+}
+
+func TestParseWorkflowSendsTheWiredControlVideoAsControlAndOtherVideosAsReferences(t *testing.T) {
+	graph := Graph{
+		"1": Node{ClassType: "VHS_LoadVideo", Inputs: map[string]any{"video": "pose.mp4", "frame_load_cap": float64(33)}},
+		"2": Node{ClassType: "ImageScale", Inputs: map[string]any{"image": link("1"), "width": float64(832)}},
+		"3": Node{ClassType: "WanVaceToVideo", Inputs: map[string]any{"control_video": link("2"), "length": float64(33)}},
+		"4": Node{ClassType: "LoadVideo", Inputs: map[string]any{"file": "style.webm"}},
+		"5": Node{ClassType: "VHS_LoadVideoPath", Inputs: map[string]any{"video": "motion.mp4"}},
+	}
+	params := parseOrFatal(t, graph)
+	if params.ControlVideo != "pose.mp4" {
+		t.Fatalf("control video = %q, want the upload wired into control_video through the resize node", params.ControlVideo)
+	}
+	if want := []string{"style.webm", "motion.mp4"}; !slices.Equal(params.ReferenceVideos, want) {
+		t.Fatalf("reference videos = %v, want %v in node order", params.ReferenceVideos, want)
+	}
+	if params.StartFrame != "" || len(params.ReferenceImages) != 0 {
+		t.Fatalf("video uploads must not become image inputs, got start=%q refs=%v", params.StartFrame, params.ReferenceImages)
+	}
+}
+
+func TestParseWorkflowKeepsTheFirstWiredControlVideo(t *testing.T) {
+	graph := Graph{
+		"1": Node{ClassType: "LoadVideo", Inputs: map[string]any{"file": "first.mp4"}},
+		"2": Node{ClassType: "LoadVideo", Inputs: map[string]any{"file": "second.mp4"}},
+		"3": Node{ClassType: "WanVaceToVideo", Inputs: map[string]any{"control_video": link("1")}},
+		"4": Node{ClassType: "WanVaceToVideo", Inputs: map[string]any{"control_video": link("2")}},
+	}
+	params := parseOrFatal(t, graph)
+	if params.ControlVideo != "first.mp4" || !slices.Equal(params.ReferenceVideos, []string{"second.mp4"}) {
+		t.Fatalf("got control=%q refs=%v, want first.mp4 as control and second.mp4 as a reference", params.ControlVideo, params.ReferenceVideos)
+	}
+}
+
+func TestParseWorkflowIgnoresAVideoLoaderFedByALink(t *testing.T) {
+	graph := Graph{
+		"1": Node{ClassType: "LoadVideo", Inputs: map[string]any{"file": link("9")}},
+		"2": Node{ClassType: "WanVaceToVideo", Inputs: map[string]any{"control_video": link("1")}},
+	}
+	params := parseOrFatal(t, graph)
+	if params.ControlVideo != "" || len(params.ReferenceVideos) != 0 {
+		t.Fatalf("a linked video loader input is not an upload, got control=%q refs=%v", params.ControlVideo, params.ReferenceVideos)
 	}
 }

@@ -4,7 +4,7 @@ import { compareOptionKeys, jinjaKwargsPrecedenceKey } from "../../../domain/opt
 import { cloneOptions, optionSection, optionValueText } from "../../../domain/option-values";
 
 export const rawFileOptionKeys: Record<Extract<LaneKind, "voice" | "music">, string[]> = {
-  voice: ["whispermodel", "whispercpp_vad_model", "ttsmodel", "ttswavtokenizer", "ttsdir"],
+  voice: ["whispermodel", "transcribemodel", "transcribealigner", "whispercpp_vad_model", "ttsmodel", "ttswavtokenizer", "ttsdir"],
   music: ["musicllm", "musicembeddings", "musicdiffusion", "musicvae"]
 };
 

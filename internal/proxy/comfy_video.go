@@ -108,17 +108,10 @@ func (service *Service) comfyVideoBackendBody(ctx context.Context, graph comfyvi
 	if err != nil {
 		return nil, err
 	}
-	media, err := service.comfyVideoJobs.resolveWorkflowMedia(params)
-	if err != nil {
-		return nil, err
-	}
 	if backendMode == BackendModeKobold {
-		return buildKoboldVideoRequest(params, media)
+		return service.koboldVideoBackendBody(params)
 	}
-	if media.referenceAudios, err = service.sdcppReferenceAudios(ctx, model, media.referenceAudios); err != nil {
-		return nil, err
-	}
-	return buildSDCPPVideoRequest(params, media)
+	return service.sdcppVideoBackendBody(ctx, model, params)
 }
 
 // handleComfyHistory answers GET /history/{prompt_id} for a router-minted

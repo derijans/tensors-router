@@ -36,6 +36,11 @@ var jsonProcessorSeeds = []string{
 	`{"a":"\ud800"}`,
 	`{"\ud83d\ude00":"emoji-key","model":"\ud83d\ude00"}`,
 	"{\"a\":\"\xff\xfe\"}",
+	`{"prompt":"cat","model":{"recipe":"nucleus","models":{"dit":"a.gguf"}},"steps":4}`,
+	`{"model":"first","prompt":"cat"}`,
+	`{"prompt":"cat","model":"last"}`,
+	`{"model":[1,{"model":"nested"}]}`,
+	` { "prompt" : "cat" , "model" : 5 , "extra" : { "model" : "kept" } } `,
 }
 
 func FuzzProcessJSONMatchesEncodingJSON(f *testing.F) {
@@ -48,6 +53,7 @@ func FuzzProcessJSONMatchesEncodingJSON(f *testing.F) {
 		}
 		checkInspection(t, input)
 		checkResponseRewrite(t, input, replacement)
+		checkRootModelDrop(t, input)
 	})
 }
 
@@ -220,4 +226,29 @@ func (scanner *limitScanner) open(delimiter json.Delim, parent *scannedContainer
 	}
 	scanner.stack = append(scanner.stack, child)
 	scanner.limits.depth = max(scanner.limits.depth, len(scanner.stack))
+}
+
+func checkRootModelDrop(t *testing.T, input []byte) {
+	t.Helper()
+	var output bytes.Buffer
+	_, err := processJSON(bytes.NewReader(input), &output, JSONRewrite{DropRootFields: map[string]bool{PathModel: true}, EscapeHTML: true})
+	root, accepted := decodeObjectRoot(input)
+	if !accepted {
+		if err == nil {
+			t.Fatalf("processor accepted input encoding/json rejects: %q", input)
+		}
+		return
+	}
+	if err != nil {
+		requireDocumentedRejection(t, input, err)
+		return
+	}
+	dropped, ok := decodeObjectRoot(output.Bytes())
+	if !ok {
+		t.Fatalf("drop produced invalid JSON:\ninput  %q\noutput %q", input, output.Bytes())
+	}
+	delete(root, PathModel)
+	if !reflect.DeepEqual(dropped, root) {
+		t.Fatalf("drop changed more than the root model:\ninput  %q\noutput %q", input, output.Bytes())
+	}
 }

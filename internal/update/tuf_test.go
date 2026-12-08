@@ -86,6 +86,36 @@ func TestReleaseFromSignedManifestPrereleasePolicy(t *testing.T) {
 	}
 }
 
+func TestReleaseFromSignedManifestAcceptsPrereleaseOnlyChannel(t *testing.T) {
+	cfg := testConfig(t)
+	target := NewManager(cfg).targets()[0]
+	target.Source.RepositoryURL = "https://github.com/owner/repository"
+	target.Source.AssetGlob = "kobold-*"
+	nightly := signedManifestRelease{
+		ID:          "nightly",
+		Tag:         "b5907",
+		PublishedAt: time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC),
+		Prerelease:  true,
+		Payloads:    []signedManifestPayload{validSignedPayload("kobold-nightly")},
+	}
+	prereleaseChannel := signedReleaseManifest{Schema: 1, Repository: target.Source.RepositoryURL, PrereleaseChannel: true, Releases: []signedManifestRelease{nightly}}
+
+	release, err := releaseFromSignedManifest(marshalSignedManifest(t, prereleaseChannel), target, hardware.Info{}, false)
+	if err != nil {
+		t.Fatalf("prerelease-only channel must resolve without updates.include_prereleases: %v", err)
+	}
+	if release.ID != "nightly" {
+		t.Fatalf("resolved %#v, want nightly", release)
+	}
+
+	stableChannel := prereleaseChannel
+	stableChannel.PrereleaseChannel = false
+	_, err = releaseFromSignedManifest(marshalSignedManifest(t, stableChannel), target, hardware.Info{}, false)
+	if err == nil || !strings.Contains(err.Error(), "has no eligible release") {
+		t.Fatalf("stable channel without include_prereleases must skip the prerelease, got %v", err)
+	}
+}
+
 func TestReleaseFromSignedManifestRejectsUnauthorizedOrIncompletePayloads(t *testing.T) {
 	cfg := testConfig(t)
 	target := NewManager(cfg).targets()[0]

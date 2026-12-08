@@ -29,10 +29,10 @@ type GenerationDefault struct {
 }
 
 type GenerationDefaults struct {
-	TopLevel                []GenerationDefault
-	OllamaChatReadsTopLevel bool
-	OllamaOptions           []GenerationDefault
-	Overwrite               bool
+	TopLevel            []GenerationDefault
+	OllamaReadsTopLevel bool
+	OllamaOptions       []GenerationDefault
+	Overwrite           bool
 }
 
 func (defaults GenerationDefaults) Empty() bool {
@@ -40,7 +40,7 @@ func (defaults GenerationDefaults) Empty() bool {
 }
 
 func (defaults GenerationDefaults) clone() GenerationDefaults {
-	return GenerationDefaults{TopLevel: cloneGenerationDefaults(defaults.TopLevel), OllamaOptions: cloneGenerationDefaults(defaults.OllamaOptions), Overwrite: defaults.Overwrite, OllamaChatReadsTopLevel: defaults.OllamaChatReadsTopLevel}
+	return GenerationDefaults{TopLevel: cloneGenerationDefaults(defaults.TopLevel), OllamaOptions: cloneGenerationDefaults(defaults.OllamaOptions), Overwrite: defaults.Overwrite, OllamaReadsTopLevel: defaults.OllamaReadsTopLevel}
 }
 
 func generationDefaultsForConfig(values map[string]json.RawMessage, backendFamily string) GenerationDefaults {
@@ -54,10 +54,10 @@ func generationDefaultsForConfig(values map[string]json.RawMessage, backendFamil
 		topLevel = configured
 	}
 	return GenerationDefaults{
-		TopLevel:                sortedGenerationDefaults(topLevel),
-		OllamaOptions:           sortedGenerationDefaults(llamaSpelling),
-		Overwrite:               generationDefaultsOverwrite(values[GenerationDefaultsOverwriteKey]),
-		OllamaChatReadsTopLevel: backendFamily == backendmode.Kobold,
+		TopLevel:            sortedGenerationDefaults(topLevel),
+		OllamaOptions:       sortedGenerationDefaults(llamaSpelling),
+		Overwrite:           generationDefaultsOverwrite(values[GenerationDefaultsOverwriteKey]),
+		OllamaReadsTopLevel: backendFamily == backendmode.Kobold,
 	}
 }
 

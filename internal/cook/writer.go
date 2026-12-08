@@ -211,7 +211,7 @@ func (writer Writer) resolveComponentModel(component Component) (catalog.Model, 
 	}
 }
 
-func (writer Writer) validateRawFile(path string) (string, error) {
+func (writer Writer) ResolveRawFile(path string) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return "", fmt.Errorf("file path is required")
@@ -674,6 +674,8 @@ var embeddingKeys = []string{
 
 var voiceKeys = []string{
 	"whispermodel",
+	"transcribemodel",
+	"transcribealigner",
 	"whispercpp_vad_model",
 	"ttsmodel",
 	"ttswavtokenizer",
@@ -695,6 +697,8 @@ var musicKeys = []string{
 
 var voiceFileKeys = []string{
 	"whispermodel",
+	"transcribemodel",
+	"transcribealigner",
 	"whispercpp_vad_model",
 	"ttsmodel",
 	"ttswavtokenizer",

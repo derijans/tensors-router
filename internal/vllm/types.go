@@ -181,13 +181,14 @@ type StaticAdapter struct {
 }
 
 type CommonSettings struct {
-	DType                string  `json:"dtype,omitempty"`
-	MaxModelLength       int     `json:"max_model_length,omitempty"`
-	GPUUtilization       float64 `json:"gpu_memory_utilization,omitempty"`
-	TensorParallelSize   int     `json:"tensor_parallel_size,omitempty"`
-	PipelineParallelSize int     `json:"pipeline_parallel_size,omitempty"`
-	DataParallelSize     int     `json:"data_parallel_size,omitempty"`
-	MaxNumberSequences   int     `json:"max_number_sequences,omitempty"`
-	MaxNumActiveSeqs     int     `json:"max_num_active_seqs,omitempty"`
-	EnableChunkedPrefill *bool   `json:"enable_chunked_prefill,omitempty"`
+	DType                   string  `json:"dtype,omitempty"`
+	MaxModelLength          int     `json:"max_model_length,omitempty"`
+	GPUUtilization          float64 `json:"gpu_memory_utilization,omitempty"`
+	TensorParallelSize      int     `json:"tensor_parallel_size,omitempty"`
+	PipelineParallelSize    int     `json:"pipeline_parallel_size,omitempty"`
+	DataParallelSize        int     `json:"data_parallel_size,omitempty"`
+	MaxNumberSequences      int     `json:"max_number_sequences,omitempty"`
+	MaxNumActiveSeqs        int     `json:"max_num_active_seqs,omitempty"`
+	EnableChunkedPrefill    *bool   `json:"enable_chunked_prefill,omitempty"`
+	EnableExtensibleKVCache *bool   `json:"enable_extensible_kv_cache,omitempty"`
 }

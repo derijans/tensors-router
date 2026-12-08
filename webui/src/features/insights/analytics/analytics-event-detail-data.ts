@@ -10,7 +10,8 @@ const sectionDetails = new Map<string, EventDetail>([
   ["image", imageDetail],
   ["embed", embeddingDetail],
   ["voice", audioDetail],
-  ["music", audioDetail]
+  ["music", audioDetail],
+  ["decision", decisionDetail]
 ]);
 
 export function recentEventDetail(event: AnalyticsRecentEvent, showStreamMetrics: boolean): string {
@@ -61,6 +62,10 @@ function tokenCounts(event: AnalyticsRecentEvent): string {
 
 function embeddingDetail(event: AnalyticsRecentEvent): string {
   return `${formatCount(event.input_tokens)} in / ${formatCount(event.embedding_count)} vectors${workVRAMDetail(event)}`;
+}
+
+function decisionDetail(event: AnalyticsRecentEvent): string {
+  return `${formatCount(event.input_tokens)} in${workVRAMDetail(event)}`;
 }
 
 function imageDetail(event: AnalyticsRecentEvent): string {

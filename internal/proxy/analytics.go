@@ -124,6 +124,9 @@ func stampLoadedModel(runtime *backendRuntime) routeranalytics.EventFinalizer {
 }
 
 func textAnalyticsSection(path string) string {
+	if isDecisionPath(path) {
+		return routeranalytics.SectionDecision
+	}
 	if isEmbeddingsPath(path) {
 		return routeranalytics.SectionEmbed
 	}

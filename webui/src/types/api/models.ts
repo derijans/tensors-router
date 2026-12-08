@@ -49,6 +49,7 @@ export interface MultimodalCapability {
 
 export interface VoiceCapability {
   whisper_model?: string;
+  transcribe_aligner?: string;
   tts_model?: string;
   wav_tokenizer?: string;
   directory?: string;

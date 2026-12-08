@@ -31,6 +31,16 @@ var comfyAudioTypesByExtension = map[string]string{
 	".aac":  "audio/aac",
 }
 
+var comfyVideoTypesByExtension = map[string]string{
+	".mp4":  "video/mp4",
+	".webm": "video/webm",
+	".mkv":  "video/x-matroska",
+	".mov":  "video/quicktime",
+	".avi":  "video/x-msvideo",
+}
+
+var comfyDeclaredMediaTypePrefixes = []string{"audio/", "image/", "video/"}
+
 type comfyUploadPart struct {
 	media    comfyUploadedMedia
 	filename string
@@ -172,11 +182,15 @@ func comfyUploadMediaPart(body []byte, contentType string) (comfyUploadPart, boo
 }
 
 func comfyUploadContentType(declaredType string, filename string) string {
-	if mediaType, _, err := mime.ParseMediaType(declaredType); err == nil && (strings.HasPrefix(mediaType, "audio/") || strings.HasPrefix(mediaType, "image/")) {
+	if mediaType, _, err := mime.ParseMediaType(declaredType); err == nil && slices.ContainsFunc(comfyDeclaredMediaTypePrefixes, func(prefix string) bool { return strings.HasPrefix(mediaType, prefix) }) {
 		return mediaType
 	}
-	if audioType, ok := comfyAudioTypesByExtension[strings.ToLower(filepath.Ext(filename))]; ok {
+	extension := strings.ToLower(filepath.Ext(filename))
+	if audioType, ok := comfyAudioTypesByExtension[extension]; ok {
 		return audioType
+	}
+	if videoType, ok := comfyVideoTypesByExtension[extension]; ok {
+		return videoType
 	}
 	return unknownComfyUploadType
 }

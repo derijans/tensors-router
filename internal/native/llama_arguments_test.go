@@ -37,11 +37,38 @@ func TestLlamaLoadModeReplacesRemovedMemoryMappingFlags(t *testing.T) {
 			}
 			for _, removed := range llamaLoadFlagsRemovedUpstream {
 				if containsArgument(args, removed) {
-					t.Fatalf("llama-server b12441 removed %s, got %#v", removed, args)
+					t.Fatalf("llama-server b13030 removed %s, got %#v", removed, args)
 				}
 			}
 		})
 	}
+}
+
+func TestLlamaUIAgentFlagOnlyWhenSet(t *testing.T) {
+	unset, err := RuntimeArgumentsForTest(catalog.RuntimeConfig{ModelParam: "C:/models/text.gguf"}, "llama")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsArgument(unset, "--ui-agent") {
+		t.Fatalf("ui_agent unset must leave Llama Chat agent mode off, got %#v", unset)
+	}
+	enabled, err := RuntimeArgumentsForTest(catalog.RuntimeConfig{ModelParam: "C:/models/text.gguf", UIAgent: true}, "llama")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count := countArgument(enabled, "--ui-agent"); count != 1 {
+		t.Fatalf("ui_agent=true must emit --ui-agent exactly once, got %d in %#v", count, enabled)
+	}
+}
+
+func countArgument(args []string, expected string) int {
+	count := 0
+	for _, arg := range args {
+		if arg == expected {
+			count++
+		}
+	}
+	return count
 }
 
 func TestLlamaRejectsUnknownLoadMode(t *testing.T) {
@@ -62,7 +89,7 @@ func TestLlamaFlashAttentionTakesOnOffValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !containsAdjacentArguments(args, "--flash-attn", "off") || containsArgument(args, "--no-flash-attn") {
-		t.Fatalf("llama-server b12441 declares -fa/--flash-attn [on|off|auto] and has no --no-flash-attn, got %#v", args)
+		t.Fatalf("llama-server b13030 declares -fa/--flash-attn [on|off|auto] and has no --no-flash-attn, got %#v", args)
 	}
 }
 
@@ -115,7 +142,7 @@ func TestLlamaSpeculativeDraftTypesJoinSpecTypeList(t *testing.T) {
 			}
 			for _, invalid := range []string{"--draft-dflash", "--draft-dspark", "--draft-max", "--draft-n-gpu-layers"} {
 				if containsArgument(args, invalid) {
-					t.Fatalf("%s is not a llama-server b12441 option, got %#v", invalid, args)
+					t.Fatalf("%s is not a llama-server b13030 option, got %#v", invalid, args)
 				}
 			}
 		})
@@ -128,7 +155,7 @@ func TestLlamaDraftCountAndLayersUseSpecDraftFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !containsAdjacentArguments(args, "--spec-draft-n-max", "6") || !containsAdjacentArguments(args, "--spec-draft-ngl", "20") {
-		t.Fatalf("llama-server b12441 removed --draft-max and never had --draft-n-gpu-layers, got %#v", args)
+		t.Fatalf("llama-server b13030 removed --draft-max and never had --draft-n-gpu-layers, got %#v", args)
 	}
 }
 
@@ -281,4 +308,21 @@ func indexOfArgument(args []string, expected string) int {
 		}
 	}
 	return -1
+}
+
+func TestLlamaNoOpOffloadFlagOnlyWhenSet(t *testing.T) {
+	unset, err := RuntimeArgumentsForTest(catalog.RuntimeConfig{ModelParam: "C:/models/text.gguf"}, "llama")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsArgument(unset, "--no-op-offload") || containsArgument(unset, "--op-offload") {
+		t.Fatalf("no_op_offload unset must keep llama-server's host op offload default, got %#v", unset)
+	}
+	enabled, err := RuntimeArgumentsForTest(catalog.RuntimeConfig{ModelParam: "C:/models/text.gguf", NoOpOffload: true}, "llama")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count := countArgument(enabled, "--no-op-offload"); count != 1 {
+		t.Fatalf("no_op_offload=true must emit --no-op-offload exactly once, got %d in %#v", count, enabled)
+	}
 }

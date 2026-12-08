@@ -89,7 +89,7 @@ func modelServeArguments(configuration VLLMModelConfig, dynamicLoRAEnabled bool)
 	if len(configuration.ExternalToolServers) > 0 {
 		arguments = append(arguments, "--tool-server", strings.Join(configuration.ExternalToolServers, ","))
 	}
-	arguments = appendStringFlag(arguments, "--runner", configuration.Runner)
+	arguments = appendStringFlag(arguments, "--runner", upstreamRunner(configuration.Runner))
 	// --task was superseded by --runner and removed outright in current vLLM, which
 	// exits with "unrecognized arguments: --task" before it ever serves. Only fall back
 	// to it for a legacy config that names a task without a runner.
@@ -123,10 +123,25 @@ func settingsServeArguments(settings CommonSettings) []string {
 	arguments = appendPositiveFlag(arguments, "--data-parallel-size", settings.DataParallelSize)
 	arguments = appendPositiveFlag(arguments, "--max-num-seqs", settings.MaxNumberSequences)
 	arguments = appendPositiveFlag(arguments, "--max-num-active-seqs", settings.MaxNumActiveSeqs)
-	if settings.EnableChunkedPrefill != nil {
-		arguments = append(arguments, "--enable-chunked-prefill="+fmt.Sprint(*settings.EnableChunkedPrefill))
+	arguments = appendBooleanFlag(arguments, "--enable-chunked-prefill", settings.EnableChunkedPrefill)
+	return appendBooleanFlag(arguments, "--enable-extensible-kv-cache", settings.EnableExtensibleKVCache)
+}
+
+func upstreamRunner(runner string) string {
+	if runner == "transcription" {
+		return "generate"
 	}
-	return arguments
+	return runner
+}
+
+func appendBooleanFlag(arguments []string, flag string, value *bool) []string {
+	if value == nil {
+		return arguments
+	}
+	if *value {
+		return append(arguments, flag)
+	}
+	return append(arguments, "--no-"+strings.TrimPrefix(flag, "--"))
 }
 
 func appendPositiveFlag(arguments []string, flag string, value int) []string {

@@ -14,6 +14,7 @@ type Metadata struct {
 	KeyLength       int64
 	ValueLength     int64
 	SlidingWindow   int64
+	DecisionType    string
 }
 
 type KVShape struct {
@@ -52,8 +53,9 @@ func (metadata Metadata) KVShape() (KVShape, bool) {
 }
 
 const (
-	keyArchitecture = "general.architecture"
-	keySplitCount   = "split.count"
+	keyArchitecture    = "general.architecture"
+	keySplitCount      = "split.count"
+	decisionTypeSuffix = ".decision.type"
 )
 
 var architectureIntegerSuffixes = map[string]func(*Metadata, int64){
@@ -71,22 +73,27 @@ var architectureIntegerSuffixes = map[string]func(*Metadata, int64){
 }
 
 type metadataCollector struct {
-	architecture string
-	splitCount   int64
-	integers     map[string]int64
+	architecture  string
+	splitCount    int64
+	integers      map[string]int64
+	decisionTypes map[string]string
 }
 
 func newMetadataCollector() *metadataCollector {
-	return &metadataCollector{integers: map[string]int64{}}
+	return &metadataCollector{integers: map[string]int64{}, decisionTypes: map[string]string{}}
 }
 
 func (collector *metadataCollector) wantsString(key string) bool {
-	return key == keyArchitecture
+	return key == keyArchitecture || strings.HasSuffix(key, decisionTypeSuffix)
 }
 
 func (collector *metadataCollector) setString(key string, value string) {
 	if key == keyArchitecture {
 		collector.architecture = value
+		return
+	}
+	if strings.HasSuffix(key, decisionTypeSuffix) {
+		collector.decisionTypes[key] = value
 	}
 }
 
@@ -120,6 +127,7 @@ func (collector *metadataCollector) metadata() Metadata {
 	if prefix == "" {
 		return metadata
 	}
+	metadata.DecisionType = collector.decisionTypes[prefix+decisionTypeSuffix]
 	for key, value := range collector.integers {
 		suffix, found := strings.CutPrefix(key, prefix)
 		if !found {

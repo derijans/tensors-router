@@ -14,37 +14,49 @@ import (
 	"tensors-router/internal/openai"
 )
 
-func (service *Service) handleVLLMRealtime(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet || !headerContainsToken(r.Header, "Connection", "upgrade") || !strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket") {
+func (service *Service) handleRealtime(w http.ResponseWriter, r *http.Request) {
+	if !isWebSocketUpgrade(r) {
 		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", "Realtime requires a WebSocket upgrade")
 		return
 	}
-	modelID := strings.TrimSpace(r.URL.Query().Get("model"))
-	if modelID == "" {
-		modelID = strings.TrimSpace(r.Header.Get(headerTensorsModel))
-	}
+	modelID := realtimeModelSelector(r)
 	if modelID == "" {
 		openai.WriteError(w, http.StatusBadRequest, "streaming_model_selector_required", "model selector is required")
 		return
 	}
-	model, route, release, ok := service.acquireRealtimeRoute(r, modelID)
+	model, ok := service.resolveRealtimeModel(modelID)
+	if !ok {
+		openai.WriteError(w, http.StatusNotFound, "invalid_request_error", fmt.Sprintf("model %q was not found", modelID))
+		return
+	}
+	route, release, ok := service.acquireRealtimeRoute(r.Context(), model)
 	if !ok {
 		openai.WriteError(w, http.StatusBadGateway, "backend_error", fmt.Sprintf("model %q has no available replicas", modelID))
 		return
 	}
 	defer release()
-	if !clusterModelSupportsSTT(model) {
-		openai.WriteError(w, http.StatusNotFound, "invalid_request_error", fmt.Sprintf("model %q was not found", modelID))
-		return
-	}
-	backendModelID := vllmRequestModelID(modelID, route.LocalID, model.ServedNames)
-	response, runtimeRelease, err := service.openRealtimeBackend(r, route, backendModelID)
+	response, runtimeRelease, err := service.openRealtimeBackend(r, route, model.BackendMode, realtimeBackendModelID(modelID, model, route))
 	if err != nil {
 		service.writeBackendFailure(w, err)
 		return
 	}
 	defer runtimeRelease()
 	defer response.Body.Close()
+	service.relayRealtimeUpgrade(w, r, response)
+}
+
+func isWebSocketUpgrade(r *http.Request) bool {
+	return r.Method == http.MethodGet && headerContainsToken(r.Header, "Connection", "upgrade") && strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
+}
+
+func realtimeModelSelector(r *http.Request) string {
+	if modelID := strings.TrimSpace(r.URL.Query().Get("model")); modelID != "" {
+		return modelID
+	}
+	return strings.TrimSpace(r.Header.Get(headerTensorsModel))
+}
+
+func (service *Service) relayRealtimeUpgrade(w http.ResponseWriter, r *http.Request, response *http.Response) {
 	if response.StatusCode != http.StatusSwitchingProtocols {
 		openai.WriteError(w, http.StatusBadGateway, "backend_error", fmt.Sprintf("backend returned status %d", response.StatusCode))
 		return
@@ -67,40 +79,13 @@ func (service *Service) handleVLLMRealtime(w http.ResponseWriter, r *http.Reques
 	proxyBidirectionalStream(r.Context(), clientConnection, backendStream, service.transportLimits.MaxRequestBytes, service.transportLimits.MaxResponseBytes)
 }
 
-func (service *Service) acquireRealtimeRoute(r *http.Request, publicID string) (cluster.Model, cluster.Route, func(), bool) {
-	if service.registry != nil {
-		model, ok := service.registry.VoiceModel(publicID)
-		if !ok {
-			model, ok = registryVLLMVoiceModelForServedName(service.registry.Models(), publicID)
-			if !ok {
-				return cluster.Model{}, cluster.Route{}, func() {}, false
-			}
-		}
-		mode, err := service.clusterModelBackendMode(model)
-		if err != nil || mode != BackendModeVLLM {
-			return cluster.Model{}, cluster.Route{}, func() {}, false
-		}
-		route, release, acquired := service.registry.AcquireVoice(model.PublicID, service.localBackendAvailableForRoute(r.Context(), mode, readinessTranscription))
-		return model, route, release, acquired
-	}
-	model, ok, err := service.catalog.Resolve(publicID)
-	if err != nil || !ok || !catalogModelSupportsSTT(model) {
-		return cluster.Model{}, cluster.Route{}, func() {}, false
-	}
-	mode, err := service.catalogModelBackendMode(model)
-	if err != nil || mode != BackendModeVLLM {
-		return cluster.Model{}, cluster.Route{}, func() {}, false
-	}
-	return cluster.Model{PublicID: publicID, LocalID: model.ID, Filename: model.Filename, BackendMode: mode, HasVoice: true, ServedNames: append([]string{}, model.ServedNames...), VLLMTask: model.VLLMTask}, cluster.Route{PublicID: publicID, LocalID: model.ID, Filename: model.Filename, BackendMode: mode}, func() {}, true
-}
-
-func (service *Service) openRealtimeBackend(r *http.Request, route cluster.Route, backendModelID string) (*http.Response, func(), error) {
+func (service *Service) openRealtimeBackend(r *http.Request, route cluster.Route, mode string, backendModelID string) (*http.Response, func(), error) {
 	if route.Remote {
 		response, err := service.openRemoteRealtime(r, route, backendModelID)
 		return response, func() {}, err
 	}
 	modelContext, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), modelOperationTimeout)
-	runtime, release, _, err := service.acquireModelConfigForBackendMode(BackendModeVLLM, modelContext, route.LocalID, route.Filename, readinessTranscription, false)
+	runtime, release, _, err := service.acquireModelConfigForBackendMode(mode, modelContext, route.LocalID, route.Filename, realtimeReadiness(mode), false)
 	cancel()
 	if err != nil {
 		return nil, func() {}, err

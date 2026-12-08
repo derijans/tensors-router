@@ -3,6 +3,8 @@ package proxy
 import (
 	"net/http"
 	"strings"
+
+	"tensors-router/internal/vllm"
 )
 
 var vllmStaticInferenceRoutes = map[string]map[string]struct{}{
@@ -32,6 +34,8 @@ var vllmStaticInferenceRoutes = map[string]map[string]struct{}{
 	"/invocations":               {http.MethodPost: {}},
 	"/tokenize":                  {http.MethodPost: {}},
 	"/detokenize":                {http.MethodPost: {}},
+	pathSystemOne:                {http.MethodPost: {}},
+	pathDecisions:                {http.MethodPost: {}},
 }
 
 func vllmInferenceAllowed(method string, path string) bool {
@@ -45,7 +49,7 @@ func vllmInferenceAllowed(method string, path string) bool {
 	}
 	switch action {
 	case "":
-		return method == http.MethodGet || method == http.MethodDelete
+		return method == http.MethodGet
 	case "cancel":
 		return method == http.MethodPost
 	default:
@@ -104,44 +108,38 @@ func vllmTaskSupportsPath(task string, path string) bool {
 		return vllmGenerationTask(task)
 	}
 	switch path {
+	case pathSystemOne:
+		return vllmGenerationTask(task) || vllmPoolingTask(task)
 	case "/v1/completions", "/v1/chat/completions", "/v1/chat/completions/batch",
 		"/v1/responses", "/v1/responses/input_tokens", "/v1/responses/render",
 		"/v1/messages", "/v1/messages/count_tokens", "/v1/messages/render",
-		"/cohere/v2/chat/render", "/generative_scoring", "/invocations":
+		"/cohere/v2/chat/render", "/generative_scoring", "/invocations", pathDecisions:
 		return vllmGenerationTask(task)
-	case pathEmbeddings, pathEmbedV2:
-		return task == "embed" || task == "embedding" || task == "embeddings"
+	case pathEmbeddings:
+		return vllm.TaskServesEmbeddings(task)
+	case pathEmbedV2:
+		return vllm.TaskServesSequenceEmbeddings(task)
 	case pathClassify:
 		return task == "classify" || task == "classification"
 	case pathScore, pathScoreV1, pathRerank, pathRerankV1, pathRerankV2:
 		return task == "score" || task == "scoring" || task == "reward" || task == "rerank"
 	case pathPooling:
-		return task == "pooling"
+		return vllmPoolingTask(task)
 	default:
 		return false
 	}
 }
 
 func vllmGenerationTask(task string) bool {
-	switch task {
-	case "generate", "generation", "text", "chat", "multimodal", "generative_scoring":
-		return true
-	default:
-		return false
-	}
+	return vllm.ClassifyTask(task) == vllm.TaskFamilyGeneration
 }
 
 func vllmPoolingTask(task string) bool {
-	switch task {
-	case "embed", "embedding", "embeddings", "classify", "classification", "score", "scoring", "reward", "rerank", "pooling":
-		return true
-	default:
-		return false
-	}
+	return vllm.ClassifyTask(task) == vllm.TaskFamilyPooling
 }
 
 func vllmReadinessForTask(path string, task string) backendReadiness {
-	if vllmPoolingTask(strings.ToLower(strings.TrimSpace(task))) {
+	if vllmPoolingTask(task) {
 		return readinessEmbeddings
 	}
 	return modelReadiness(path)

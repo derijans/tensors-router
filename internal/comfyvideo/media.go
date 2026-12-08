@@ -31,7 +31,7 @@ func applyMediaReferences(params *Params, graph Graph) {
 			if role == notAFrame {
 				continue
 			}
-			sourceID, ok := uploadedImageSource(graph, uploadedImages, node.Inputs[key], maxImagePassThroughHops)
+			sourceID, ok := uploadedSource(graph, uploadedImages, imagePassThroughInputKeys, node.Inputs[key], maxImagePassThroughHops)
 			if !ok {
 				continue
 			}
@@ -48,6 +48,7 @@ func applyMediaReferences(params *Params, graph Graph) {
 		params.StartFrame = params.ReferenceImages[0]
 	}
 	params.ReferenceAudios = uploadedAudioNames(graph)
+	applyVideoReferences(params, graph)
 }
 
 func frameRoleOf(node Node, inputKey string) frameRole {
@@ -76,20 +77,20 @@ func assignFrame(params *Params, role frameRole, name string) {
 	}
 }
 
-func uploadedImageSource(graph Graph, uploadedImages map[string]string, value any, remainingHops int) (string, bool) {
+func uploadedSource(graph Graph, uploads map[string]string, passThroughInputKeys []string, value any, remainingHops int) (string, bool) {
 	nodeID, ok := linkedNodeID(value)
 	if !ok {
 		return "", false
 	}
-	if _, isUpload := uploadedImages[nodeID]; isUpload {
+	if _, isUpload := uploads[nodeID]; isUpload {
 		return nodeID, true
 	}
 	if remainingHops == 0 {
 		return "", false
 	}
 	upstream := graph[nodeID]
-	for _, key := range imagePassThroughInputKeys {
-		if sourceID, found := uploadedImageSource(graph, uploadedImages, upstream.Inputs[key], remainingHops-1); found {
+	for _, key := range passThroughInputKeys {
+		if sourceID, found := uploadedSource(graph, uploads, passThroughInputKeys, upstream.Inputs[key], remainingHops-1); found {
 			return sourceID, true
 		}
 	}

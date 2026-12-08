@@ -44,5 +44,6 @@ func (service *Service) nodeRoutes() []routing.Route {
 		routing.Exact(http.MethodPost, "/router/v1/node/register", service.handleNodeRegister),
 		routing.Exact(http.MethodPost, "/router/v1/node/load", service.handleRouterLoad),
 		routing.Exact(http.MethodPost, "/router/v1/node/unload", service.handleRouterUnload),
+		routing.Exact(http.MethodPost, nodeImageInterruptPath, service.handleNodeImageInterrupt),
 	})
 }

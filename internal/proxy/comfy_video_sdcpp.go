@@ -15,7 +15,7 @@ import (
 const (
 	sdcppVideoSubmitPath       = "/sdcpp/v1/vid_gen"
 	sdcppVideoJobPathPrefix    = "/sdcpp/v1/jobs/"
-	sdcppUnsupportedMediaCode  = "unsupported_media"
+	comfyUnsupportedMediaCode  = "unsupported_media"
 	comfyVideoPollInterval     = 1 * time.Second
 	sdcppVideoOutputFormatMJPG = "avi"
 )
@@ -72,10 +72,20 @@ func (service *Service) pollSDCPPVideoJob(ctx context.Context, model catalog.Mod
 			}
 			return base64.StdEncoding.DecodeString(b64)
 		case "failed", "cancelled":
-			errMessage, _ := status["error"].(string)
-			return nil, fmt.Errorf("sd-server vid_gen job %s: %s", fmt.Sprint(status["status"]), errMessage)
+			return nil, fmt.Errorf("sd-server vid_gen job %s: %s", fmt.Sprint(status["status"]), sdcppJobFailureMessage(status))
 		}
 	}
+}
+
+func (service *Service) sdcppVideoBackendBody(ctx context.Context, model catalog.Model, params comfyvideo.Params) ([]byte, error) {
+	media, err := service.comfyVideoJobs.resolveWorkflowMedia(params)
+	if err != nil {
+		return nil, err
+	}
+	if media.referenceAudios, err = service.sdcppReferenceAudios(ctx, model, media.referenceAudios); err != nil {
+		return nil, err
+	}
+	return buildSDCPPVideoRequest(params, media)
 }
 
 func buildSDCPPVideoRequest(params comfyvideo.Params, media comfyVideoMedia) ([]byte, error) {
@@ -95,10 +105,26 @@ func buildSDCPPVideoRequest(params comfyvideo.Params, media comfyVideoMedia) ([]
 		body["ref_images"] = base64Images(media.referenceImages)
 	}
 	if len(media.referenceAudios) > 0 {
-		body["ref_audios"] = audioDataURLs(media.referenceAudios)
+		body["ref_audios"] = mediaDataURLs(media.referenceAudios)
 	}
+	setVideoDataURLFields(body, media)
 	if len(params.LoRAs) > 0 {
 		body["lora"] = comfyVideoLoRARequests(params.LoRAs)
 	}
 	return json.Marshal(body)
+}
+
+func sdcppJobFailureMessage(status map[string]any) string {
+	switch failure := status["error"].(type) {
+	case string:
+		return failure
+	case map[string]any:
+		if message, _ := failure["message"].(string); message != "" {
+			return message
+		}
+		code, _ := failure["code"].(string)
+		return code
+	default:
+		return ""
+	}
 }

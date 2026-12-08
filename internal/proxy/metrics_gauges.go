@@ -32,12 +32,13 @@ func runtimeGaugeRowOf(runtime *backendRuntime) runtimeGaugeRow {
 	state := runtime.state
 	state.mu.Lock()
 	defer state.mu.Unlock()
+	memoryLoadedMB, _, _ := state.residentFootprintLocked()
 	return runtimeGaugeRow{
 		labels:         []metrics.Label{{Name: "runtime", Value: runtime.name}, {Name: "backend_mode", Value: runtime.mode}},
 		modelID:        state.modelID,
 		users:          state.users,
 		queuedWaiters:  state.queuedWaitersLocked(),
-		memoryLoadedMB: state.memoryLoadedMB,
+		memoryLoadedMB: memoryLoadedMB,
 	}
 }
 

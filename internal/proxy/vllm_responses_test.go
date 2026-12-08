@@ -117,3 +117,33 @@ func TestVLLMResponseTrackingPreservesJSONBody(t *testing.T) {
 		t.Fatalf("response ownership was not recorded: %#v found=%t", target, found)
 	}
 }
+
+func TestVLLMResponseDeleteIsNotForwardedAndKeepsOwnership(t *testing.T) {
+	var runtimeRequests atomic.Int32
+	service := newVLLMGenerationService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/responses/") {
+			runtimeRequests.Add(1)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"resp_1","status":"completed"}`)
+	}))
+	service.vllmResponses.remember("resp_1", vllmResponseTarget{publicID: "model", localID: "model", configFilename: "model.kcpps"}, nil)
+
+	deleteRecorder := httptest.NewRecorder()
+	service.ServeHTTP(deleteRecorder, httptest.NewRequest(http.MethodDelete, "/v1/responses/resp_1", nil))
+	if deleteRecorder.Code != http.StatusNotFound || !strings.Contains(deleteRecorder.Body.String(), `"type":"not_found"`) {
+		t.Fatalf("DELETE answered status=%d body=%s, want router not_found", deleteRecorder.Code, deleteRecorder.Body.String())
+	}
+	if runtimeRequests.Load() != 0 {
+		t.Fatalf("DELETE reached the runtime %d times", runtimeRequests.Load())
+	}
+	if _, found := service.vllmResponses.target("resp_1"); !found {
+		t.Fatal("DELETE dropped the stored response ownership")
+	}
+
+	getRecorder := httptest.NewRecorder()
+	service.ServeHTTP(getRecorder, httptest.NewRequest(http.MethodGet, "/v1/responses/resp_1", nil))
+	if getRecorder.Code != http.StatusOK || runtimeRequests.Load() != 1 {
+		t.Fatalf("GET after DELETE status=%d runtime requests=%d body=%s", getRecorder.Code, runtimeRequests.Load(), getRecorder.Body.String())
+	}
+}

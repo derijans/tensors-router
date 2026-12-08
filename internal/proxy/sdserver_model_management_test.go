@@ -14,10 +14,12 @@ import (
 	"tensors-router/internal/catalog"
 )
 
-var sdServerModelManagementRequests = []struct {
+var sdServerBlockedRequests = []struct {
 	method string
 	path   string
 }{
+	{http.MethodGet, "/sdcpp/v1/models"},
+	{http.MethodGet, "/sdcpp/v1/models/"},
 	{http.MethodPost, "/sdcpp/v1/models/load"},
 	{http.MethodPost, "/sdcpp/v1/models/unload"},
 	{http.MethodPost, "/sdcpp/v1/models/refresh"},
@@ -25,12 +27,23 @@ var sdServerModelManagementRequests = []struct {
 	{http.MethodGet, "/sdcpp/v1/model-files"},
 	{http.MethodGet, "/sdcpp/v1/recipes"},
 	{http.MethodGet, "/sdcpp/v1/recipes/"},
+	{http.MethodGet, "/sdcpp/v1/dgl/scripts"},
+	{http.MethodGet, "/sdcpp/v1/dgl/script?name=a"},
+	{http.MethodPost, "/sdcpp/v1/dgl/script"},
+	{http.MethodPost, "/sdcpp/v1/dgl/jobs"},
+	{http.MethodGet, "/sdcpp/v1/DGL/scripts"},
+	{http.MethodGet, "/sdcpp/v1/dgl"},
+	{http.MethodGet, "/sdcpp/v1/view?root=output&path=a.png"},
+	{http.MethodGet, "/sdcpp/v1/View"},
+	{http.MethodGet, "/sdcpp/v1/view/"},
+	{http.MethodGet, "/sdcpp/v1//view?root=input&path=a.png"},
+	{http.MethodPost, "/sdcpp/v1/upscale"},
 }
 
-func TestSDServerModelManagementIsNeverForwardedToTheLoadedImageRuntime(t *testing.T) {
+func TestSDServerBlockedPathsAreNeverForwardedToTheLoadedImageRuntime(t *testing.T) {
 	service, forwarded := newLoadedSDServerTestService(t)
 
-	for _, request := range sdServerModelManagementRequests {
+	for _, request := range sdServerBlockedRequests {
 		for _, path := range []string{request.path, "/router/webuis/sdcpp" + request.path} {
 			recorder := httptest.NewRecorder()
 			service.ServeHTTP(recorder, httptest.NewRequest(request.method, path, strings.NewReader(`{"recipe":"other"}`)))
@@ -40,7 +53,7 @@ func TestSDServerModelManagementIsNeverForwardedToTheLoadedImageRuntime(t *testi
 		}
 	}
 	if paths := forwarded(); len(paths) != 0 {
-		t.Fatalf("sd-server model management reached the backend behind the lane core: %v", paths)
+		t.Fatalf("blocked sd-server paths reached the backend: %v", paths)
 	}
 }
 
@@ -54,24 +67,6 @@ func TestSDServerImageRoutesStillReachTheLoadedImageRuntime(t *testing.T) {
 	}
 	if paths := forwarded(); len(paths) != 1 || paths[0] != "/sdcpp/v1/capabilities" {
 		t.Fatalf("forwarded paths = %v, want the capabilities request", paths)
-	}
-}
-
-func TestSDServerUpscaleRunsOnTheLoadedImageRuntimeAndCountsAsImageWork(t *testing.T) {
-	service, forwarded := newLoadedSDServerTestService(t)
-
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, sdcppUpscalePath, strings.NewReader(`{"image":"aW1hZ2U=","upscale_factor":2}`))
-	request.Header.Set("Content-Type", "application/json")
-	service.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("upscale status=%d body=%s", recorder.Code, recorder.Body.String())
-	}
-	if paths := forwarded(); len(paths) != 1 || paths[0] != sdcppUpscalePath {
-		t.Fatalf("forwarded paths = %v, want the upscale request", paths)
-	}
-	if !isImageGenerationPath(sdcppUpscalePath) {
-		t.Fatal("sd-server upscale through the WebUI proxy would be counted as text analytics")
 	}
 }
 

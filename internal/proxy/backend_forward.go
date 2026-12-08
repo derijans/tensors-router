@@ -503,6 +503,10 @@ func (service *Service) forwardToPath(runtime *backendRuntime, ctx context.Conte
 	}
 	target.RawQuery = original.URL.RawQuery
 
+	body, err := sdServerJobBody(path, runtime.mode, body)
+	if err != nil {
+		return sdServerJobRefusal(err), nil
+	}
 	body, genkey := markKoboldGeneration(path, runtime.mode, body)
 	request, err := http.NewRequestWithContext(ctx, original.Method, target.String(), bytes.NewReader(body))
 	if err != nil {

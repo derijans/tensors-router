@@ -1,6 +1,9 @@
 package proxy
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 func beginRuntimeSwitchLocked(state *activeConfigState, borrowed bool) {
 	state.switching = true
@@ -21,9 +24,15 @@ func (service *Service) addRuntimeLeaseLocked(state *activeConfigState, modelID 
 	if borrowed {
 		state.borrowedUsers++
 	}
+	state.weightsReleased = false
+	service.weightResidency.runtimeAcquired(state)
 	leaseTag := service.nextRuntimeLease.Add(1)
 	state.leases[leaseTag] = runtimeLease{modelID: modelID, borrowed: borrowed, since: time.Now()}
-	return releaseActiveConfigLeaseOnce(state, leaseTag, borrowed)
+	release := releaseActiveConfigLeaseOnce(state, leaseTag, borrowed)
+	return sync.OnceFunc(func() {
+		release()
+		service.weightResidency.runtimeReleased(state)
+	})
 }
 
 func (state *activeConfigState) busyWithOwnWorkLocked() bool {

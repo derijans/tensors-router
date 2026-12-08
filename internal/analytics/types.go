@@ -3,11 +3,12 @@ package analytics
 import "time"
 
 const (
-	SectionLLM   = "llm"
-	SectionEmbed = "embed"
-	SectionImage = "image"
-	SectionVoice = "voice"
-	SectionMusic = "music"
+	SectionLLM      = "llm"
+	SectionEmbed    = "embed"
+	SectionImage    = "image"
+	SectionVoice    = "voice"
+	SectionMusic    = "music"
+	SectionDecision = "decision"
 )
 
 const (

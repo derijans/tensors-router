@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
-	"strings"
 
 	"tensors-router/internal/catalog"
 )
@@ -52,9 +51,9 @@ var whisperCPPOptionFlags = map[string]string{
 }
 
 func whisperCPPArguments(metadata catalog.RuntimeConfig, target launchTarget) ([]string, error) {
-	modelPath := strings.TrimSpace(metadata.WhisperModel)
+	modelPath := metadata.TranscriptionModelPath()
 	if modelPath == "" {
-		return nil, fmt.Errorf("whisper.cpp config has no whispermodel")
+		return nil, fmt.Errorf("whisper.cpp config has no whispermodel or transcribemodel")
 	}
 	args := []string{"--host", target.host, "--port", target.port, "--model", modelPath}
 	appendIntArg(&args, "--threads", metadata.Threads)

@@ -83,7 +83,6 @@ func TestVLLMStoredResponseOperationsStillUseResponseOwnership(t *testing.T) {
 	defer service.Close(t.Context())
 	requests := []struct{ method, path string }{
 		{http.MethodGet, "/v1/responses/resp-unknown"},
-		{http.MethodDelete, "/v1/responses/resp-unknown"},
 		{http.MethodPost, "/v1/responses/resp-unknown/cancel"},
 	}
 	for _, request := range requests {

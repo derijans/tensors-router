@@ -168,11 +168,12 @@ func ollamaShowPayload(model cluster.Model) ollamaShowResponse {
 // "embedding" from a pooling_type key and treats it as mutually exclusive with
 // "completion", so an embedding-only model must not also claim completion.
 func ollamaCapabilities(model cluster.Model) []string {
-	if model.HasEmbeddings && !model.HasLLM {
+	generatesText := model.Capabilities.GeneratesText(model.HasLLM)
+	if model.HasEmbeddings && !generatesText {
 		return []string{"embedding"}
 	}
 	capabilities := make([]string, 0, 4)
-	if model.HasLLM {
+	if generatesText {
 		capabilities = append(capabilities, "completion")
 	}
 	if model.HasMultimodal {
@@ -244,7 +245,7 @@ func (service *Service) ollamaVisibleModels(ctx context.Context) ([]cluster.Mode
 	}
 	models := make([]catalog.Model, 0, len(all))
 	for _, model := range all {
-		if model.HasLLM || model.HasEmbeddings {
+		if model.Capabilities.GeneratesText(model.HasLLM) || model.HasEmbeddings {
 			models = append(models, model)
 		}
 	}
@@ -256,7 +257,7 @@ func ollamaModels(models []cluster.Model, loadedOnly bool) []ollamaModel {
 	seen := map[string]struct{}{}
 	result := make([]ollamaModel, 0, len(models))
 	for _, model := range models {
-		servable := model.HasLLM || model.HasEmbeddings
+		servable := model.Capabilities.GeneratesText(model.HasLLM) || model.HasEmbeddings
 		if !servable || strings.TrimSpace(model.PublicID) == "" || loadedOnly && (!model.Available || !modelRuntimeLoaded(model)) {
 			continue
 		}

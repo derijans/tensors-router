@@ -22,7 +22,7 @@ func (service *Service) sdcppReferenceAudios(ctx context.Context, model catalog.
 		return nil, nil
 	}
 	if !modelLoadsSDCPPAudioComponent(model) {
-		return nil, &comfyVideoRequestError{code: sdcppUnsupportedMediaCode, message: sdcppAudioComponentRequiredMessage}
+		return nil, &comfyVideoRequestError{code: comfyUnsupportedMediaCode, message: sdcppAudioComponentRequiredMessage}
 	}
 	prepared := make([]comfyUploadedMedia, 0, len(audios))
 	for _, audio := range audios {
@@ -50,11 +50,11 @@ func (service *Service) referenceAudioAsWAV(ctx context.Context, audio comfyUplo
 	err := service.ffmpeg.ConvertToFullRateWAV(ctx, bytes.NewReader(audio.content), writer)
 	switch {
 	case errors.Is(err, ffmpeg.ErrNotAvailable):
-		return comfyUploadedMedia{}, &comfyVideoRequestError{code: sdcppUnsupportedMediaCode, message: sdcppAudioNeedsWAVMessage}
+		return comfyUploadedMedia{}, &comfyVideoRequestError{code: comfyUnsupportedMediaCode, message: sdcppAudioNeedsWAVMessage}
 	case writer.exceeded:
 		return comfyUploadedMedia{}, &comfyVideoRequestError{code: "media_too_large", message: fmt.Sprintf("reference audio converted to WAV exceeds the router's %d byte per-prompt cap", budget)}
 	case err != nil:
-		return comfyUploadedMedia{}, &comfyVideoRequestError{code: sdcppUnsupportedMediaCode, message: "reference audio could not be converted to WAV for sd-server: " + err.Error()}
+		return comfyUploadedMedia{}, &comfyVideoRequestError{code: comfyUnsupportedMediaCode, message: "reference audio could not be converted to WAV for sd-server: " + err.Error()}
 	}
 	return comfyUploadedMedia{content: converted.Bytes(), contentType: wavContentType}, nil
 }

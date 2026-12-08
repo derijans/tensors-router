@@ -68,19 +68,19 @@ func TestValidateSeparateEmbeddingRuntimeRequiresModel(t *testing.T) {
 	}
 }
 
-func TestValidateKoboldAgentRejectsAgentFieldsOnlyForKobold(t *testing.T) {
+func TestValidateKoboldUnsupportedFieldsRejectsAgentFieldsOnlyForKobold(t *testing.T) {
 	group := cookGroup{nodeID: "node-a", components: []cook.Component{{Kind: cook.KindText}}}
 	for field, value := range map[string]string{"agent": "true", "agentload": `"session.json"`} {
 		options := cook.Options{field: json.RawMessage(value)}
-		issues := validateKoboldAgent(group, cookNodeFacts{backendMode: "kobold"}, options)
+		issues := validateKoboldUnsupportedFields(group, cookNodeFacts{backendMode: "kobold"}, options)
 		if len(issues) != 1 || issues[0].Code != "kobold_agent_unsupported" || issues[0].Field != field {
 			t.Fatalf("%s: unexpected validation issues %#v", field, issues)
 		}
-		if issues := validateKoboldAgent(group, cookNodeFacts{backendMode: "llama_sdcpp"}, options); len(issues) != 0 {
+		if issues := validateKoboldUnsupportedFields(group, cookNodeFacts{backendMode: "llama_sdcpp"}, options); len(issues) != 0 {
 			t.Fatalf("%s: llama.cpp agent mode was rejected %#v", field, issues)
 		}
 	}
-	if issues := validateKoboldAgent(group, cookNodeFacts{backendMode: "kobold"}, cook.Options{"agent": json.RawMessage("false")}); len(issues) != 0 {
+	if issues := validateKoboldUnsupportedFields(group, cookNodeFacts{backendMode: "kobold"}, cook.Options{"agent": json.RawMessage("false")}); len(issues) != 0 {
 		t.Fatalf("disabled agent was rejected %#v", issues)
 	}
 }
@@ -290,5 +290,19 @@ func TestValidateThreadBudgetReportsOverflowField(t *testing.T) {
 	}
 	if issues[0].Field != "blasthreads" {
 		t.Fatalf("expected blasthreads field, got %q", issues[0].Field)
+	}
+}
+
+func TestValidateKoboldUnsupportedFieldsRejectsExternalWorkers(t *testing.T) {
+	group := cookGroup{nodeID: "node-a", components: []cook.Component{{Kind: cook.KindText}}}
+	for field, code := range map[string]string{"beavernetkey": "kobold_beavernet_unsupported", "hordekey": "kobold_horde_worker_unsupported"} {
+		options := cook.Options{field: json.RawMessage(`"worker-key"`)}
+		issues := validateKoboldUnsupportedFields(group, cookNodeFacts{backendMode: "kobold"}, options)
+		if len(issues) != 1 || issues[0].Code != code || issues[0].Field != field || issues[0].Severity != "error" {
+			t.Fatalf("%s: unexpected validation issues %#v", field, issues)
+		}
+		if issues := validateKoboldUnsupportedFields(group, cookNodeFacts{backendMode: "kobold"}, cook.Options{field: json.RawMessage(`""`)}); len(issues) != 0 {
+			t.Fatalf("%s: an empty key was rejected %#v", field, issues)
+		}
 	}
 }

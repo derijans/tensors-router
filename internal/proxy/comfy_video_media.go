@@ -33,6 +33,8 @@ type comfyVideoMedia struct {
 	endFrame        []byte
 	referenceImages [][]byte
 	referenceAudios []comfyUploadedMedia
+	controlVideo    comfyUploadedMedia
+	referenceVideos []comfyUploadedMedia
 }
 
 type comfyVideoLoRARequest struct {
@@ -62,14 +64,14 @@ func base64Images(images [][]byte) []string {
 	return encoded
 }
 
-func audioDataURL(audio comfyUploadedMedia) string {
-	return "data:" + audio.contentType + ";base64," + base64.StdEncoding.EncodeToString(audio.content)
+func mediaDataURL(media comfyUploadedMedia) string {
+	return "data:" + media.contentType + ";base64," + base64.StdEncoding.EncodeToString(media.content)
 }
 
-func audioDataURLs(audios []comfyUploadedMedia) []string {
-	encoded := make([]string, 0, len(audios))
-	for _, audio := range audios {
-		encoded = append(encoded, audioDataURL(audio))
+func mediaDataURLs(uploads []comfyUploadedMedia) []string {
+	encoded := make([]string, 0, len(uploads))
+	for _, upload := range uploads {
+		encoded = append(encoded, mediaDataURL(upload))
 	}
 	return encoded
 }
@@ -98,6 +100,9 @@ func (store *comfyVideoJobStore) resolveWorkflowMedia(params comfyvideo.Params) 
 			return comfyVideoMedia{}, err
 		}
 		media.referenceAudios = append(media.referenceAudios, audio)
+	}
+	if err := loader.videos(params, &media); err != nil {
+		return comfyVideoMedia{}, err
 	}
 	return media, nil
 }

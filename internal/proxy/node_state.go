@@ -524,9 +524,10 @@ func (snapshot *runtimeSnapshot) record(binding runtimeBinding, now time.Time) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	if state.modelID != "" {
+		memoryEstimateMB, _, _ := state.residentFootprintLocked()
 		snapshot.rowsByBackend[binding.backendID] = append(snapshot.rowsByBackend[binding.backendID], siteapi.NodeStateModelRow{
 			ModelID: state.modelID, Lane: binding.lane, RuntimeID: binding.runtime.name, Generation: state.generation,
-			MemoryEstimateMB: state.memoryLoadedMB, Borrowed: state.borrowedUsers > 0,
+			MemoryEstimateMB: memoryEstimateMB, Borrowed: state.borrowedUsers > 0,
 		})
 	}
 	if _, seen := snapshot.seenRuntimes[binding.runtime]; seen {

@@ -20,9 +20,9 @@ func LoadModelConfig(path string) (VLLMModelConfig, error) {
 	if err != nil {
 		return VLLMModelConfig{}, err
 	}
-	configuration.Snapshot.Path = resolveModelPath(filepath.Dir(path), configuration.Snapshot.Path)
+	configuration.Snapshot.Path = ResolveModelPath(filepath.Dir(path), configuration.Snapshot.Path)
 	for index := range configuration.StaticAdapters {
-		configuration.StaticAdapters[index].Path = resolveModelPath(filepath.Dir(path), configuration.StaticAdapters[index].Path)
+		configuration.StaticAdapters[index].Path = ResolveModelPath(filepath.Dir(path), configuration.StaticAdapters[index].Path)
 	}
 	return configuration, nil
 }
@@ -55,14 +55,6 @@ func ParseModelConfig(content []byte) (VLLMModelConfig, error) {
 		return VLLMModelConfig{}, err
 	}
 	return configuration, nil
-}
-
-func resolveModelPath(configDirectory string, value string) string {
-	value = strings.TrimSpace(value)
-	if filepath.IsAbs(value) {
-		return filepath.Clean(value)
-	}
-	return filepath.Join(configDirectory, value)
 }
 
 func validExternalToolServer(value string) bool {

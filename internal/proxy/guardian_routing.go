@@ -28,7 +28,7 @@ func (service *Service) guardiansMayAnswer(r *http.Request) bool {
 func (service *Service) guardianForTextOnlyModel(publicID string) (string, bool) {
 	var guardian string
 	for _, model := range service.registry.Models() {
-		if model.PublicID != publicID || !model.HasLLM {
+		if model.PublicID != publicID || !model.Capabilities.GeneratesText(model.HasLLM) {
 			continue
 		}
 		if model.HasMultimodal {
@@ -54,7 +54,7 @@ func (service *Service) guardianBeforeSend(r *http.Request, body []byte, modelID
 
 func (service *Service) handleGuardianTakeover(w http.ResponseWriter, r *http.Request, body []byte, guardianPublicID string) {
 	taken := r.WithContext(markGuardianRedirect(r.Context()))
-	service.handleRegistryModelRequest(w, taken, rewriteRequestModel(body, guardianPublicID), guardianPublicID)
+	service.handleRegistryModelRequest(w, taken, rewriteRequestModel(body, guardianPublicID), guardianPublicID, false)
 }
 
 func (service *Service) guardianAfterRefusal(r *http.Request, body []byte, acquired acquiredRegistryRoute, forwarded *registryForward) (string, bool) {

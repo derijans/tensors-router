@@ -582,7 +582,7 @@ func TestWhisperCPPMapsCompleteServerOptions(t *testing.T) {
 	}
 	for _, unsupported := range []string{"--output-json", "--output-json-full", "--output-srt", "--suppress-regex", "--language-probability", "--no-context"} {
 		if containsArgument(args, unsupported) {
-			t.Fatalf("argument %q is absent from the whisper-server v1.9.5 option list, got %#v", unsupported, args)
+			t.Fatalf("argument %q is absent from the whisper-server v1.9.6 option list, got %#v", unsupported, args)
 		}
 	}
 }
@@ -741,7 +741,6 @@ func TestSDCPPLaunchArgumentsFromKcpps(t *testing.T) {
 		"sdmodel":"C:/models/dream.safetensors",
 		"sdvae":"C:/models/vae.safetensors",
 		"sdaudiovae":"C:/models/audio-vae.safetensors",
-		"sdphotomaker":"C:/models/photomaker.safetensors",
 		"sddiffusionmodel":"C:/models/diffusion.safetensors",
 		"sdhighnoisediffusionmodel":"C:/models/high-noise.safetensors",
 		"sdunconddiffusionmodel":"C:/models/uncond.safetensors",
@@ -755,10 +754,6 @@ func TestSDCPPLaunchArgumentsFromKcpps(t *testing.T) {
 		"sdclipvision":"C:/models/clip-vision.gguf",
 		"sdembeddingsconnectors":["C:/models/embed-a.gguf","C:/models/embed-b.gguf"],
 		"sdcontrolnet":"C:/models/controlnet.safetensors",
-		"sdpulidweights":"C:/models/pulid.safetensors",
-		"sdpulididembedding":"C:/models/pulid.bin",
-		"sdpulididweight":0.75,
-		"sdupscaler":"C:/models/upscale.pth",
 		"sdbackend":"vulkan",
 		"sdparamsbackend":"cpu",
 		"sdrpcservers":["127.0.0.1:9001","127.0.0.1:9002"],
@@ -774,7 +769,6 @@ func TestSDCPPLaunchArgumentsFromKcpps(t *testing.T) {
 		"sdmodelargs":"qwen_image_2_1_prefix_cache=false",
 		"sdextrasampleargs":"noise_sampler=brownian_tree",
 		"sdextratilingargs":"temporal_tile_frames=4",
-		"sdimagepreprocess":["target=ref,mode=none","target=init,mode=crop"],
 		"sdcircularx":true,
 		"sdcirculary":true,
 		"sdtensortyperules":["vae=f16","clip=q8_0"],
@@ -793,7 +787,6 @@ func TestSDCPPLaunchArgumentsFromKcpps(t *testing.T) {
 		"sdvaecpu":true,
 		"sdtiledvae":768,
 		"sampling_method":"euler",
-		"high_noise_sampling_method":"euler_a",
 		"scheduler":"karras",
 		"type":"q8_0",
 		"rng":"cuda",
@@ -825,13 +818,13 @@ func TestSDCPPLaunchArgumentsFromKcpps(t *testing.T) {
 		"--listen-ip", "127.0.0.1",
 		"--listen-port", "7861",
 		"--model", "C:/models/dream.safetensors",
+		"--no-media-view",
 		"--log-level", "warn",
 		"--max-pending-jobs", "16",
 		"--completed-ttl-seconds", "120",
 		"--vae", "C:/models/vae.safetensors",
 		"--audio-vae", "C:/models/audio-vae.safetensors",
 		"--audio-encoder", "C:/models/wav2vec2.gguf",
-		"--photo-maker", "C:/models/photomaker.safetensors",
 		"--diffusion-model", "C:/models/diffusion.safetensors",
 		"--high-noise-diffusion-model", "C:/models/high-noise.safetensors",
 		"--uncond-diffusion-model", "C:/models/uncond.safetensors",
@@ -844,10 +837,6 @@ func TestSDCPPLaunchArgumentsFromKcpps(t *testing.T) {
 		"--clip_vision", "C:/models/clip-vision.gguf",
 		"--embeddings-connectors", "C:/models/embed-a.gguf,C:/models/embed-b.gguf",
 		"--control-net", "C:/models/controlnet.safetensors",
-		"--pulid-weights", "C:/models/pulid.safetensors",
-		"--pulid-id-embedding", "C:/models/pulid.bin",
-		"--pulid-id-weight", "0.75",
-		"--upscale-model", "C:/models/upscale.pth",
 		"--model-args", "qwen_image_2_1_prefix_cache=false",
 		"--backend", "vulkan",
 		"--params-backend", "cpu",
@@ -879,14 +868,12 @@ func TestSDCPPLaunchArgumentsFromKcpps(t *testing.T) {
 		"--vae-tile-size", "768x768",
 		"--extra-tiling-args", "temporal_tile_frames=4",
 		"--sampling-method", "euler",
-		"--high-noise-sampling-method", "euler_a",
 		"--scheduler", "karras",
 		"--extra-sample-args", "noise_sampler=brownian_tree",
 		"--rng", "cuda",
 		"--sampler-rng", "cpu",
 		"--cache-mode", "easycache",
 		"--cache-option", "0.2",
-		"--image-preprocess", "target=ref,mode=none;target=init,mode=crop",
 		"--verbose",
 	}
 	if !reflect.DeepEqual(args, expected) {
@@ -1040,6 +1027,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 )
 
@@ -1064,9 +1052,17 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	})
 
+	var handler http.Handler = mux
+	if keyFile := argValue("--api-key-file"); keyFile != "" {
+		key, err := os.ReadFile(keyFile)
+		if err != nil {
+			os.Exit(3)
+		}
+		handler = requireAPIKey(strings.TrimSpace(string(key)), mux)
+	}
 	server := &http.Server{
 		Addr:    net.JoinHostPort(host, port),
-		Handler: mux,
+		Handler: handler,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -1092,5 +1088,15 @@ func argValue(names ...string) string {
 		}
 	}
 	return ""
+}
+
+func requireAPIKey(key string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Api-Key") != key {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 `

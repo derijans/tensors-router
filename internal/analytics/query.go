@@ -95,7 +95,7 @@ func validPeriod(value string) bool {
 
 func validSectionFilter(value string) bool {
 	switch value {
-	case "", SectionLLM, SectionEmbed, SectionImage, SectionVoice, SectionMusic:
+	case "", SectionLLM, SectionEmbed, SectionImage, SectionVoice, SectionMusic, SectionDecision:
 		return true
 	default:
 		return false

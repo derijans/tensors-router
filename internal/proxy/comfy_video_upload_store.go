@@ -24,6 +24,10 @@ func (media comfyUploadedMedia) isAudio() bool {
 	return strings.HasPrefix(media.contentType, "audio/")
 }
 
+func (media comfyUploadedMedia) isVideo() bool {
+	return strings.HasPrefix(media.contentType, "video/")
+}
+
 type comfyVideoUpload struct {
 	path        string
 	contentType string

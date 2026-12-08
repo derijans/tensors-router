@@ -39,7 +39,7 @@ func capabilityAssets(capabilities catalog.Capabilities) []roleAsset {
 	}
 	if capabilities.Voice != nil {
 		voice := capabilities.Voice
-		assets = append(assets, sameRoleAssets(RoleVoice, voice.WhisperModel, voice.VADModel, voice.TTSModel, voice.WAVTokenizer, voice.Directory)...)
+		assets = append(assets, sameRoleAssets(RoleVoice, voice.WhisperModel, voice.TranscribeAligner, voice.VADModel, voice.TTSModel, voice.WAVTokenizer, voice.Directory)...)
 	}
 	if capabilities.Music != nil {
 		music := capabilities.Music

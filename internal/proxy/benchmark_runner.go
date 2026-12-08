@@ -123,12 +123,12 @@ func (runner *benchmarkRunner) benchmarkMetrics(ctx context.Context, request rou
 	case routerbenchmark.SectionRuntime:
 		return []routerbenchmark.Metric{runner.runtimeBenchmarkMetric(ctx, model)}
 	case routerbenchmark.SectionLLM:
-		if !model.HasLLM {
+		if !model.Capabilities.GeneratesText(model.HasLLM) {
 			return []routerbenchmark.Metric{skippedMetric(section, "model has no llm lane")}
 		}
 		return runner.textBenchmarkMetrics(ctx, "/v1/chat/completions", textBenchmarkBody(model.ID), request.Iterations)
 	case routerbenchmark.SectionEmbed:
-		if !model.HasEmbeddings && (model.BackendMode == BackendModeVLLM || !model.HasLLM) {
+		if !model.HasEmbeddings && (model.BackendMode == BackendModeVLLM || !model.Capabilities.GeneratesText(model.HasLLM)) {
 			return []routerbenchmark.Metric{skippedMetric(section, "model has no embedding lane")}
 		}
 		return runner.requestBenchmarkMetrics(ctx, pathEmbeddings, embeddingsBenchmarkBody(model.ID), request.Iterations)

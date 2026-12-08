@@ -59,6 +59,8 @@ type Manager struct {
 	captureHub      *loadcapture.Hub
 	currentFilename string
 	portReleaseWait time.Duration
+	accessKey       *serverAccessKey
+	backendClient   *http.Client
 }
 
 func NewLlamaManager(config ProcessConfig) (*Manager, error) {
@@ -75,7 +77,15 @@ func NewLlamaEmbeddingsManager(config ProcessConfig) (*Manager, error) {
 }
 
 func NewSDCPPManager(config ProcessConfig) (*Manager, error) {
-	return newManager(config, "/sdapi/v1/sd-models", "sd-server.log", sdcppArguments)
+	if err := backendendpoint.RejectConflictingArgs(config.ExtraArgs, "--api-key", "--api-key-file"); err != nil {
+		return nil, err
+	}
+	manager, err := newManager(config, "/sdapi/v1/sd-models", "sd-server.log", sdcppArguments)
+	if err != nil {
+		return nil, err
+	}
+	manager.protectWithAccessKey(newServerAccessKey(sdServerAPIKeyFilePattern))
+	return manager, nil
 }
 
 func NewWhisperCPPManager(config ProcessConfig) (*Manager, error) {
@@ -275,12 +285,18 @@ func (manager *Manager) spawnLocked(ctx context.Context, filename string, args [
 		stderr = io.MultiWriter(stderr, logFile)
 	}
 
+	args, revokeAccessKey, err := manager.withLaunchAccessKey(args)
+	if err != nil {
+		_ = closeLogFile(logFile)
+		return err
+	}
 	cmd := exec.Command(manager.config.BinaryPath, args...)
 	cmd.Env = nativeProcessEnv(manager.config.BinaryPath, os.Environ())
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
 	if err := processcontrol.Start(cmd, processcontrol.Options{HideWindow: manager.config.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true}); err != nil {
+		revokeAccessKey()
 		_ = closeLogFile(logFile)
 		return err
 	}
@@ -299,6 +315,7 @@ func (manager *Manager) spawnLocked(ctx context.Context, filename string, args [
 
 	go func() {
 		err := cmd.Wait()
+		revokeAccessKey()
 		manager.exitMu.Lock()
 		manager.exitErr = err
 		manager.exitObserved = true
@@ -415,7 +432,12 @@ func (manager *Manager) exitError(err error) error {
 }
 
 func (manager *Manager) BeginLoadCapture(maxOutputBytes int64) func() loadcapture.Capture {
-	return manager.captureHub.Subscribe(maxOutputBytes)
+	finish := manager.captureHub.Subscribe(maxOutputBytes)
+	return func() loadcapture.Capture {
+		capture := finish()
+		capture.Secrets = append(capture.Secrets, manager.loadCaptureSecrets()...)
+		return capture
+	}
 }
 
 func (manager *Manager) WatchOutput(observe func(loadcapture.Stream, []byte)) func() {

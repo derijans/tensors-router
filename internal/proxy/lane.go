@@ -51,6 +51,7 @@ type activeConfigState struct {
 	ramLoadedMB          int64
 	modelID              string
 	generation           uint64
+	weightsReleased      bool
 	leases               map[uint64]runtimeLease
 }
 

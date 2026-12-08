@@ -57,6 +57,7 @@
 .lane-voice { --lane: var(--violet); }
 .lane-embed { --lane: var(--mint); }
 .lane-music { --lane: var(--amber); }
+.lane-decision { --lane: var(--orange); }
 .lane-other { --lane: var(--text-faint); }
 .lane-loading { --lane: var(--yellow); }
 .lane-lent { --lane: var(--border-strong); }

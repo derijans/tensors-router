@@ -16,6 +16,7 @@ func TestOpenAIPostOnlyPathsRejectOtherMethods(t *testing.T) {
 		"/v1/messages", "/v1/messages/count_tokens", "/v1/rerank", "/v1/reranking",
 		"/v1/images/generations", "/v1/images/edits",
 		"/v1/audio/speech", "/v1/audio/transcriptions", "/v1/audio/translations",
+		"/v1/systemone", "/v1/decisions",
 	} {
 		recorder := httptest.NewRecorder()
 		service.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))

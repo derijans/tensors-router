@@ -16,7 +16,8 @@ export const analyticsSections: SelectChoice[] = [
   {value: "embed", label: "Embeddings"},
   {value: "image", label: "Images"},
   {value: "voice", label: "Voice"},
-  {value: "music", label: "Music"}
+  {value: "music", label: "Music"},
+  {value: "decision", label: "Decisions"}
 ];
 
 export function analyticsNodeChoices(inventory: InventoryResponse | null, historicalNodeIDs: string[] = []): SelectChoice[] {

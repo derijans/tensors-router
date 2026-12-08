@@ -4,7 +4,7 @@ export type OverviewPeriod = "24h" | "7d" | "30d";
 
 export type Tone = "accent" | "info" | "success" | "warning" | "danger" | "neutral";
 
-export type LaneAccent = "lane-text" | "lane-image" | "lane-voice" | "lane-embed" | "lane-music" | "lane-other";
+export type LaneAccent = "lane-text" | "lane-image" | "lane-voice" | "lane-embed" | "lane-music" | "lane-decision" | "lane-other";
 
 export type Accent = Tone | LaneAccent;
 

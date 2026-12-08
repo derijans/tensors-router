@@ -118,6 +118,7 @@ func NewService(config ServiceConfig) *Service {
 	service.lending = newLendingSettings(config.LendingFileValues, lendingOverrideStoreOrNil(config.LendingSettingsStore), service.applyLendingSettings)
 	service.scheduler = newScheduler(service, service.analytics, decisionRecorderOrNil(config.OffloadDecisionStore), service.lending.snapshot().Settings, logger)
 	service.idleUnloads = newIdleUnloader(service, logger, service.metrics.idleUnloaded)
+	service.weightResidency = newImageWeightResidency(service)
 	service.installStoredRoutingLinks(context.Background())
 	service.guardians = newGuardianDirectory(config.GuardianModels)
 	service.installStoredGuardianModels(context.Background())
@@ -316,6 +317,7 @@ func (service *Service) Draining() bool {
 
 func (service *Service) Close(ctx context.Context) error {
 	err := service.idleUnloads.close(ctx)
+	service.weightResidency.close()
 	err = errors.Join(err, service.scheduler.close(ctx))
 	err = errors.Join(err, service.assets.close(ctx))
 	service.vllmResponses.close()

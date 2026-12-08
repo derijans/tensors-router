@@ -86,7 +86,7 @@ func (service *Service) selectSelectorlessCatalogEmbeddingTarget(path string, ct
 	}
 	candidates := make([]catalog.Model, 0, len(models))
 	for _, model := range models {
-		if !model.HasEmbeddings || !modelSupportsOpenAIPath(model, path) {
+		if !model.HasEmbeddings || !modelSupportsOpenAIPath(model, service.backendMode, path) {
 			continue
 		}
 		enabled, enabledErr := service.localModelEnabled(ctx, model.ID)

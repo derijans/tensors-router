@@ -101,6 +101,9 @@ func (service *Service) loadAnalyticsSection(configFilename string, readiness ba
 	if readiness == readinessText && service.textRuntimeHoldsOnlyEmbeddings(configFilename) {
 		return routeranalytics.SectionEmbed
 	}
+	if readiness == readinessText && service.textRuntimeHoldsDecisionOnlyModel(configFilename) {
+		return routeranalytics.SectionDecision
+	}
 	return readinessAnalyticsSection(readiness)
 }
 

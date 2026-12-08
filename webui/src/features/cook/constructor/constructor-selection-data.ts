@@ -61,6 +61,8 @@ export function usedPaths(selected: PaletteComponentPayload): string[] {
     "sdclipg",
     "sdupscaler",
     "whispermodel",
+    "transcribemodel",
+    "transcribealigner",
     "whispercpp_vad_model",
     "ttsmodel",
     "ttswavtokenizer",

@@ -81,7 +81,7 @@ func (writer Writer) composeComponent(body map[string]json.RawMessage, component
 		return fmt.Errorf("component kind %q is invalid", component.Kind)
 	}
 	if componentSource(component) == SourceFile {
-		filePath, err := writer.validateRawFile(component.FilePath)
+		filePath, err := writer.ResolveRawFile(component.FilePath)
 		if err != nil {
 			return err
 		}

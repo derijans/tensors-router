@@ -28,13 +28,6 @@ func isImagePath(path string) bool {
 	}
 }
 
-const sdcppUpscalePath = "/sdcpp/v1/upscale"
-
-func isSDServerModelManagementPath(path string) bool {
-	path = strings.TrimRight(path, "/")
-	return strings.HasPrefix(path, "/sdcpp/v1/models/") || path == "/sdcpp/v1/model-files" || path == "/sdcpp/v1/recipes"
-}
-
 func isCorePath(path string) bool {
 	return path == "/v1/chat/completions" || path == "/v1/completions"
 }
@@ -104,7 +97,7 @@ func textPathRequiresModel(path string) bool {
 		_, _, responseOperation := vllmResponseOperation(path)
 		return !responseOperation && !selectorlessVLLMPath(path)
 	}
-	if isCorePath(path) {
+	if isCorePath(path) || isDecisionPath(path) {
 		return true
 	}
 	switch path {
@@ -123,7 +116,7 @@ func textPathRequiresModel(path string) bool {
 }
 
 func isTextInferencePath(path string) bool {
-	if isCorePath(path) || isEmbeddingsPath(path) {
+	if isCorePath(path) || isEmbeddingsPath(path) || isDecisionPath(path) {
 		return true
 	}
 	switch path {
@@ -147,6 +140,14 @@ func isImageDiscoveryPath(path string) bool {
 	case "/sdapi/v1/loras",
 		"/sdapi/v1/upscalers",
 		"/sdapi/v1/schedulers",
+		"/sdapi/v1/samplers",
+		"/sdapi/v1/latent-upscale-modes",
+		"/sdapi/v1/embeddings",
+		"/sdapi/v1/hypernetworks",
+		"/sdapi/v1/sd-modules",
+		"/sdapi/v1/extensions",
+		"/sdapi/v1/script-info",
+		"/sdapi/v1/scripts",
 		"/sdapi/v1/progress",
 		"/sdapi/v1/get_last.json",
 		"/sdcpp/v1/capabilities":
@@ -154,6 +155,12 @@ func isImageDiscoveryPath(path string) bool {
 	default:
 		return false
 	}
+}
+
+const sdapiRecoveryStatusPath = "/sdapi/v1/recovery-status"
+
+func isImageControlPath(path string) bool {
+	return path == sdapiRecoveryStatusPath
 }
 
 func modelSupportsLlamaAudioPath(model catalog.Model, path string) bool {

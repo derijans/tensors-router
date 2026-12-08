@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"tensors-router/internal/modelassets"
 )
 
 type Asset struct {
@@ -23,15 +25,8 @@ type Snapshot struct {
 	Redactions map[string]string
 }
 
-var modelFields = map[string]struct{}{
-	"model": {}, "model_param": {}, "lora": {}, "mmproj": {}, "draftmodel": {}, "shard": {},
-	"sdmodel": {}, "sddiffusionmodel": {}, "sdhighnoisediffusionmodel": {}, "sdunconddiffusionmodel": {},
-	"sdllm": {}, "sdllmvision": {}, "sdtokenizer": {}, "sdaudioencoder": {}, "sdclipvision": {}, "sdipadapter": {}, "sdmotionmodule": {},
-	"sdcontrolnet": {}, "sdpulidweights": {}, "sdpulididembedding": {}, "sdupscaler": {}, "sdvae": {},
-	"sdt5xxl": {}, "sdclip1": {}, "sdclip2": {}, "sdclipl": {}, "sdclipg": {}, "sdlora": {},
-	"whispermodel": {}, "whispercpp_vad_model": {}, "ttsmodel": {}, "ttswavtokenizer": {},
-	"talkermodel": {}, "code2wavmodel": {}, "musicllm": {}, "musicembeddings": {}, "musicdiffusion": {},
-	"musicvae": {}, "embeddingsmodel": {}, "ttsdir": {}, "models_dir": {}, "sdloramodeldir": {}, "sdhiresupscalersdir": {},
+var modelDirectoryFields = map[string]struct{}{
+	"ttsdir": {}, "models_dir": {}, "sdloramodeldir": {}, "sdhiresupscalersdir": {},
 }
 
 var filesystemFields = map[string]struct{}{
@@ -72,7 +67,7 @@ func (builder *snapshotBuilder) transformMap(values map[string]any) (map[string]
 	result := make(map[string]any, len(values))
 	for key, value := range values {
 		normalized := strings.ToLower(strings.TrimSpace(key))
-		if _, ok := modelFields[normalized]; ok {
+		if isModelAssetField(normalized) {
 			sanitized, err := builder.transformAssetValue(normalized, value, 0)
 			if err != nil {
 				return nil, err
@@ -159,8 +154,15 @@ func transformNonModelValue(value any) any {
 	}
 }
 
+func isModelAssetField(key string) bool {
+	if _, ok := modelDirectoryFields[key]; ok {
+		return true
+	}
+	return modelassets.IsModelField(key)
+}
+
 func isSecretField(key string) bool {
-	return strings.Contains(key, "password") || strings.Contains(key, "secret") || strings.Contains(key, "token") || strings.Contains(key, "credential") || strings.Contains(key, "authorization") || strings.Contains(key, "apikey") || strings.Contains(key, "api_key") || key == "key" || strings.HasSuffix(key, "_key")
+	return strings.Contains(key, "password") || strings.Contains(key, "secret") || strings.Contains(key, "token") || strings.Contains(key, "credential") || strings.Contains(key, "authorization") || strings.Contains(key, "apikey") || strings.Contains(key, "api_key") || strings.HasSuffix(key, "key")
 }
 
 func isLogicalModelField(key string) bool {

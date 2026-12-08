@@ -158,3 +158,21 @@ func submitComfyPrompt(t *testing.T, service *Service, body string) string {
 func b64(content string) string {
 	return base64.StdEncoding.EncodeToString([]byte(content))
 }
+
+func TestBuildKoboldVideoRequestAsksForAtLeastTwoFrames(t *testing.T) {
+	for requested, want := range map[int]int{0: 2, 1: 2, 5: 5, 999: 480} {
+		encoded, err := buildKoboldVideoRequest(comfyvideo.Params{Frames: requested}, comfyVideoMedia{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct {
+			Frames int `json:"frames"`
+		}
+		if err := json.Unmarshal(encoded, &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Frames != want {
+			t.Fatalf("frames for %d requested = %d, want %d (KoboldCpp v1.126 returns a still image for one frame)", requested, body.Frames, want)
+		}
+	}
+}
