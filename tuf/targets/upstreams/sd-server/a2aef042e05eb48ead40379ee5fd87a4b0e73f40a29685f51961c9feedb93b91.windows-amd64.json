@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "472791402",
+      "tag": "master-1204-682da3a",
+      "published_at": "2026-12-07T19:33:25Z",
+      "payloads": [
+        {
+          "name": "sd-master-682da3a-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1204-682da3a/sd-master-682da3a-bin-win-cpu-x64.zip",
+          "length": 20504647,
+          "sha256": "b4e99e64f7a6abd06f6d830716b522ce4c0ee6fbe824427e61fa3dca1ab19121"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "releases": [
+    {
+      "id": "473729645",
+      "tag": "b13075",
+      "published_at": "2026-12-08T12:50:36Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13075-bin-win-cpu-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13075/llama-b13075-bin-win-cpu-x64.zip",
+          "length": 25641680,
+          "sha256": "f4f91398056d28d5259419f683599221972bb3ca5dc062109cccb3e6b003d93b"
+        }
+      ]
+    }
+  ]
+}
