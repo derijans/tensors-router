@@ -1,13 +1,16 @@
 name: Publish trusted update metadata
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       vllm_evidence_run_id:
         description: Successful approved hardware-profile validation run to publish; empty preserves current vLLM manifests
         required: false
         type: string
+concurrency:
+  group: tuf-publication
+  cancel-in-progress: false
 permissions:
   actions: read
   contents: write
