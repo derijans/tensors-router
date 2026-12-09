@@ -37,6 +37,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest-artifact-prefix: container-digest-attempt-${{ github.run_attempt }}
     strategy:
       fail-fast: false
       matrix:
@@ -113,7 +115,7 @@ jobs:
       - name: Upload candidate digest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: container-digest-${{ matrix.target }}
+          name: container-digest-attempt-${{ github.run_attempt }}-${{ matrix.target }}
           path: container-digests/${{ matrix.target }}
           if-no-files-found: error
           retention-days: 1
@@ -165,7 +167,7 @@ jobs:
       - name: Download candidate digest
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: container-digest-${{ matrix.target }}
+          name: ${{ needs.build.outputs.digest-artifact-prefix }}-${{ matrix.target }}
           path: container-digests
 
       # Docker Hub rate limits anonymous pulls per source address, and twelve
@@ -257,7 +259,7 @@ jobs:
   promote:
     name: Promote verified container set
     runs-on: ubuntu-latest
-    needs: verify
+    needs: [build, verify]
     permissions:
       contents: read
       packages: write
@@ -275,7 +277,7 @@ jobs:
       - name: Download all candidate digests
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          pattern: container-digest-*
+          pattern: ${{ needs.build.outputs.digest-artifact-prefix }}-*
           path: container-digests
           merge-multiple: true
 
