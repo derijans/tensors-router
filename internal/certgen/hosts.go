@@ -42,25 +42,51 @@ func LoopbackHosts() []string {
 	return []string{"localhost", "127.0.0.1", "::1"}
 }
 
+func MergeHosts(groups ...[]string) []string {
+	seen := map[string]bool{}
+	merged := []string{}
+	for _, group := range groups {
+		for _, host := range group {
+			host = UnbracketHost(host)
+			key := strings.ToLower(host)
+			if IsWildcardHost(host) || seen[key] {
+				continue
+			}
+			seen[key] = true
+			merged = append(merged, host)
+		}
+	}
+	return merged
+}
+
 func LocalInterfaceHosts() []string {
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
 		return nil
 	}
+	return interfaceHosts(addresses)
+}
+
+func interfaceHosts(addresses []net.Addr) []string {
 	values := []string{}
 	for _, address := range addresses {
-		switch typedAddress := address.(type) {
-		case *net.IPNet:
-			if typedAddress.IP != nil {
-				values = append(values, typedAddress.IP.String())
-			}
-		case *net.IPAddr:
-			if typedAddress.IP != nil {
-				values = append(values, typedAddress.IP.String())
-			}
+		ip := interfaceIP(address)
+		if ip == nil || ip.IsLinkLocalUnicast() {
+			continue
 		}
+		values = append(values, ip.String())
 	}
 	return values
+}
+
+func interfaceIP(address net.Addr) net.IP {
+	switch typedAddress := address.(type) {
+	case *net.IPNet:
+		return typedAddress.IP
+	case *net.IPAddr:
+		return typedAddress.IP
+	}
+	return nil
 }
 
 func BindHost(bind string) string {

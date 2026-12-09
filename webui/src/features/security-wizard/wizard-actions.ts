@@ -6,6 +6,7 @@ import { errorMessage } from "../../lib/errors";
 import type { SecurityCertificate, SecurityRequestKind } from "../../types";
 import { confirmDestructive } from "../shell/dialogs";
 import { signsOnMaster } from "./wizard-authority-data";
+import { wizardCertificateHosts } from "./wizard-certificate-hosts-data";
 import { type WizardNodeReport, availableName, credentialNames } from "./wizard-nodes-data";
 import { currentWizardPlan } from "./wizard-render";
 import { reloadAfterWizardChange } from "./wizard-load";
@@ -82,7 +83,7 @@ async function issueOrRequest(report: WizardNodeReport, kind: SecurityRequestKin
   const request = {
     name: availableName(`${summary.node_id || report.node.label}-${certificateNameSuffixes[kind]}`, credentialNames(summary)),
     kind,
-    hosts: summary.default_hosts
+    hosts: wizardCertificateHosts(report, wizardState.reports)
   };
   if (!signsOnMaster(authority)) {
     await createSecurityCertificateRequest(report.node.target, request);

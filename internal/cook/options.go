@@ -389,7 +389,10 @@ func option(key string, name string, lane string, valueType string, nativeFlag s
 }
 
 func OptionCatalog() []OptionDefinition {
-	values := append([]OptionDefinition{}, optionCatalog...)
+	values := make([]OptionDefinition, 0, len(optionCatalog))
+	for _, definition := range optionCatalog {
+		values = append(values, definition.detached())
+	}
 	sort.Slice(values, func(left, right int) bool {
 		return optionSortKey(values[left].Key) < optionSortKey(values[right].Key)
 	})
@@ -456,7 +459,7 @@ func FilterOptionsForKinds(options Options, components []Component) Options {
 
 func OptionDefinitionForKey(key string) (OptionDefinition, bool) {
 	value, ok := catalogByKey[strings.TrimSpace(key)]
-	return value, ok
+	return value.detached(), ok
 }
 
 func IsCUDAOnlyOption(key string) bool {
@@ -518,12 +521,13 @@ func buildOptionByKey() map[string]OptionDefinition {
 }
 
 type optionMetadata struct {
-	choices      []string
-	modelRole    string
-	defaultValue string
-	source       string
-	section      string
-	legacy       bool
+	choices          []string
+	choicesByBackend map[string][]string
+	modelRole        string
+	defaultValue     string
+	source           string
+	section          string
+	legacy           bool
 }
 
 func enrichOptionCatalog(values []OptionDefinition) []OptionDefinition {
@@ -535,6 +539,7 @@ func enrichOptionCatalog(values []OptionDefinition) []OptionDefinition {
 		if len(metadata.choices) > 0 {
 			values[index].Choices = append([]string{}, metadata.choices...)
 		}
+		values[index].ChoicesByBackend = cloneChoicesByBackend(metadata.choicesByBackend)
 		values[index].ModelRole = metadata.modelRole
 		values[index].Default = metadata.defaultValue
 		values[index].Source = metadata.source
@@ -614,7 +619,7 @@ var optionMetadataByKey = map[string]optionMetadata{
 	"lazy_mode":                  meta(values("on", "auto", "off"), "", "auto", SourceLlamaCPPServer, ""),
 	"reasoning_preserve":         meta(boolChoices(), "", "true", SourceLlamaCPPServer, ""),
 	"reasoning_effort":           meta(values("default", "minimal", "low", "medium", "high", "xhigh", "max"), "", "default", SourceLlamaCPPServer, ""),
-	"decision_type":              meta(decisionTypeChoices(), "", catalog.DecisionTypeAuto, SourceLlamaCPPServer, ""),
+	"decision_type":              decisionTypeMeta(),
 	"n_cpu_ffn":                  meta(nil, "", "0", SourceLlamaCPPServer, ""),
 	"kv_unified_per_slot":        meta(nil, "", "", SourceLlamaCPPServer, ""),
 	"video_fps":                  meta(values("1", "2", "4", "8"), "", "4", SourceLlamaCPPServer, SectionEmbed),
@@ -851,11 +856,6 @@ func defaultSource(backends []string) string {
 
 func boolChoices() []string {
 	return values("true", "false")
-}
-
-func decisionTypeChoices() []string {
-	choices := append(values(catalog.DecisionTypeAuto, catalog.DecisionTypeNone), catalog.KnownDecisionTypes()...)
-	return append(choices, catalog.DecisionTypesForBackend(backendmode.VLLM)...)
 }
 
 func cacheTypeChoices() []string {

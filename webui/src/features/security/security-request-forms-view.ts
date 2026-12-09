@@ -10,11 +10,11 @@ function requestKindField(): SafeHTML {
   return html`<label>Kind<select name="kind">${requestKinds.map(kind => optionElement(kind, kindLabel(kind)))}</select></label>`;
 }
 
-export function certificateRequestFormMarkup(defaultHosts: readonly string[], subject: string): SafeHTML {
+export function certificateRequestFormMarkup(suggestedHosts: readonly string[], defaultHosts: readonly string[], subject: string): SafeHTML {
   return formFrame("request", "Create certificate request", html`
     ${nameField()}
     ${requestKindField()}
-    ${hostsField(defaultHosts)}
+    ${hostsField(suggestedHosts, defaultHosts)}
     <p class="dialog-note">The private key is created on ${subject} and never leaves it. Sign the downloaded request with your CA, then install the signed certificate.</p>
   `, "Create request");
 }
@@ -39,7 +39,7 @@ export function installSignedFormMarkup(subject: string): SafeHTML {
   `, "Install");
 }
 
-export function masterIssueFormMarkup(nodeID: string, issuers: readonly SecurityCertificate[], defaultHosts: readonly string[]): SafeHTML {
+export function masterIssueFormMarkup(nodeID: string, issuers: readonly SecurityCertificate[], suggestedHosts: readonly string[], defaultHosts: readonly string[]): SafeHTML {
   if (issuers.length === 0) {
     return noticeFrame("Issue from master CA", "This router has no certificate authority yet. Select This router and create one first.");
   }
@@ -47,7 +47,7 @@ export function masterIssueFormMarkup(nodeID: string, issuers: readonly Security
     <label>Master CA${certificateSelect("authority_id", issuers)}</label>
     ${nameField()}
     ${requestKindField()}
-    ${hostsField(defaultHosts)}
+    ${hostsField(suggestedHosts, defaultHosts)}
     ${labelledToggle({name: "activate"}, true, "Activate after installing")}
     <p class="dialog-note">${nodeID} creates the key and a request, this router signs it, and ${nodeID} installs the certificate. No private key leaves ${nodeID}.</p>
   `, "Issue");

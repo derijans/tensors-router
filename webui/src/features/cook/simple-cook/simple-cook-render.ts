@@ -1,4 +1,4 @@
-import { backendModeKey, backendModeOrDefault, isBackendMode } from "../../../domain/backend-mode";
+import { backendModeKey } from "../../../domain/backend-mode";
 import { jinjaKwargsPrecedenceKey } from "../../../domain/option-keys";
 import { optionInputList, optionValueText } from "../../../domain/option-values";
 import { unloadPolicyKey } from "../../../domain/unload-policy";
@@ -14,9 +14,9 @@ import { cookElements } from "../cook-elements";
 import { configLabel, nodeLabel, safeID, sectionLabels, sectionModelKeys } from "./simple-cook-data";
 import { syncSimpleCookSelection } from "./simple-cook-draft";
 import { addableFieldDefinitions, addableFieldLabel, effectiveFieldValue, fieldCountLabel, fieldMatchesFilter, isVirtualField, simpleCookFieldGroups } from "./simple-cook-fields-data";
-import { fieldRenderContext, selectedConfig, selectedNode } from "./simple-cook-selection";
+import { fieldRenderContext, selectedConfig, selectedNode, simpleBackendMode } from "./simple-cook-selection";
 import { type SimpleFieldControl, type SimpleFieldRow, configSectionMarkup, fieldRowMarkup, fieldSidebarMarkup } from "./simple-cook-view";
-import { comparisonClass, fieldChoices, sidebarValueRows } from "./simple-cook-field-values-data";
+import { comparisonClass, fieldChoices, sidebarValueRows, strictChoices } from "./simple-cook-field-values-data";
 
 export function renderSimpleCook(): void {
   syncSimpleCookSelection();
@@ -28,8 +28,8 @@ export function renderSimpleCook(): void {
 
 export function renderConfigEditor(): void {
   const fields = state.simpleCook.fields;
-  const backendMode = simpleBackendModeValue();
   const context = fieldRenderContext();
+  const backendMode = context.backendMode;
   const openSections = new Set(state.simpleCook.openSections);
   const sections = simpleCookFieldGroups(fields, optionDefinition).flatMap(group => {
     const keys = group.keys.filter(key => fieldMatchesFilter(key, effectiveFieldValue(fields, key, backendMode), state.simpleCook.fieldFilter));
@@ -80,16 +80,16 @@ function fieldRow(key: string, value: JsonValue | undefined, section: string, co
   return {
     key,
     label: definition?.name || key,
-    control: fieldControl(key, value, fieldChoices(key, definition, context)),
+    control: fieldControl(key, value, fieldChoices(key, definition, context), Boolean(strictChoices(definition, context.backendMode))),
     comparisonClass: comparisonClass(key, section, context),
     hasModelValues: Boolean(sectionModelKeys[section]),
     virtual: isVirtualField(state.simpleCook.fields, key)
   };
 }
 
-function fieldControl(key: string, value: JsonValue | undefined, choices: string[]): SimpleFieldControl {
+function fieldControl(key: string, value: JsonValue | undefined, choices: string[], strict: boolean): SimpleFieldControl {
   if (key === backendModeKey) {
-    return {kind: "backend-mode", value: simpleBackendModeValue()};
+    return {kind: "backend-mode", value: simpleBackendMode()};
   }
   if (key === unloadPolicyKey) {
     return {kind: "unload-policy", values: optionInputList(value)};
@@ -97,10 +97,8 @@ function fieldControl(key: string, value: JsonValue | undefined, choices: string
   if (key === jinjaKwargsPrecedenceKey) {
     return {kind: "jinja-precedence", value: optionValueText(value)};
   }
+  if (strict) {
+    return {kind: "choice", value: optionValueText(value), choices};
+  }
   return {kind: "text", value: optionValueText(value), choices, datalistID: `field-values-${safeID(key)}`};
-}
-
-function simpleBackendModeValue(): string {
-  const value = state.simpleCook.fields[backendModeKey];
-  return isBackendMode(value) ? value : backendModeOrDefault(selectedConfig()?.backend_mode || selectedNode()?.backend_mode);
 }

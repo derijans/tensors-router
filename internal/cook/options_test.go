@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"tensors-router/internal/backendmode"
 	"tensors-router/internal/catalog"
 	"tensors-router/internal/unloadpolicy"
 )
@@ -401,5 +402,30 @@ func TestDecisionTypeOptionOffersAutoNoneAndUpstreamTypes(t *testing.T) {
 	want = append(want, "next-token", "liquid", "diffusion-canvas", "joint-schema", "clef-flash", "d3")
 	if strings.Join(definition.Choices, ",") != strings.Join(want, ",") {
 		t.Fatalf("decision_type choices=%v, want %v", definition.Choices, want)
+	}
+}
+
+func TestDecisionTypeOptionOffersOnlyChoicesTheBackendAccepts(t *testing.T) {
+	definition, ok := OptionDefinitionForKey("decision_type")
+	if !ok {
+		t.Fatal("missing decision_type option")
+	}
+	llamaChoices := strings.Join(append([]string{catalog.DecisionTypeAuto, catalog.DecisionTypeNone}, catalog.KnownDecisionTypes()...), ",")
+	want := map[string]string{
+		backendmode.Kobold:     llamaChoices,
+		backendmode.LlamaSDCPP: llamaChoices,
+		backendmode.VLLM:       "auto,none,next-token,liquid,diffusion-canvas,joint-schema,clef-flash,d3",
+	}
+	if len(definition.ChoicesByBackend) != len(want) {
+		t.Fatalf("decision_type choices by backend %v, want backends %v", definition.ChoicesByBackend, want)
+	}
+	for mode, choices := range want {
+		if got := strings.Join(definition.ChoicesByBackend[mode], ","); got != choices {
+			t.Errorf("decision_type choices for %s = %s, want %s", mode, got, choices)
+		}
+	}
+	definition.ChoicesByBackend[backendmode.VLLM][0] = "changed"
+	if again, _ := OptionDefinitionForKey("decision_type"); again.ChoicesByBackend[backendmode.VLLM][0] != catalog.DecisionTypeAuto {
+		t.Fatal("option catalog shares its per-backend choices with callers")
 	}
 }

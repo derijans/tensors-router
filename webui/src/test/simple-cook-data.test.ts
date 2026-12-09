@@ -4,7 +4,7 @@ import { defaultConfigForNode, groupedFieldKeys } from "../features/cook/simple-
 import { optionDefinition, testInventory, testModel, testNode } from "./factories";
 import { fieldRenderContext } from "../features/cook/simple-cook/simple-cook-selection";
 import { importedConfigNameStem, parseImportedOptions } from "../features/cook/simple-cook/simple-cook-import-data";
-import { comparisonClass, fieldChoices } from "../features/cook/simple-cook/simple-cook-field-values-data";
+import { comparisonClass, fieldChoices, strictChoices } from "../features/cook/simple-cook/simple-cook-field-values-data";
 
 describe("simple cook option data", () => {
   beforeEach(() => {
@@ -35,6 +35,31 @@ describe("simple cook option data", () => {
     ]);
     const choices = fieldChoices("sampling_method", definition, fieldRenderContext());
     expect(choices).toEqual(["euler", "heun", "custom_sampler"]);
+  });
+
+  it("offers only the choices the effective backend accepts", () => {
+    const definition = {
+      ...optionDefinition("decision_type", "string", "llm"),
+      choices: ["auto", "none", "clef", "d3"],
+      choices_by_backend: {kobold: ["auto", "none", "clef"], llama_sdcpp: ["auto", "none", "clef"], vllm: ["auto", "none", "d3"]}
+    };
+    state.inventory = testInventory([definition], [], [
+      testModel("active", {}),
+      testModel("vllm-config", {decision_type: "d3"}),
+      testModel("custom-config", {decision_type: "custom"})
+    ]);
+    state.simpleCook.fields = {backend_mode: "vllm"};
+    expect(fieldChoices("decision_type", definition, fieldRenderContext())).toEqual(["auto", "none", "d3"]);
+    state.simpleCook.fields = {backend_mode: "llama_sdcpp"};
+    expect(fieldChoices("decision_type", definition, fieldRenderContext())).toEqual(["auto", "none", "clef"]);
+    state.simpleCook.fields = {backend_mode: "kobold"};
+    expect(fieldChoices("decision_type", definition, fieldRenderContext())).toEqual(["auto", "none", "clef"]);
+  });
+
+  it("keeps free choices when an option has no per-backend list", () => {
+    const definition = {...optionDefinition("sampling_method", "string", "image"), choices: ["euler"]};
+    expect(strictChoices(definition, "vllm")).toBeUndefined();
+    expect(strictChoices({...definition, choices_by_backend: {vllm: ["d3"]}}, "kobold")).toBeUndefined();
   });
 
   it("does not color empty comparable values as real differences", () => {

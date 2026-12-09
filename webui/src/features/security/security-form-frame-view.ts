@@ -35,12 +35,13 @@ export function nameField(label = "Name"): SafeHTML {
   return html`<label>${label}<input name="name" required maxlength="128" autocomplete="off"></label>`;
 }
 
-export function hostsField(defaultHosts: readonly string[]): SafeHTML {
+export function hostsField(suggestedHosts: readonly string[], defaultHosts: readonly string[]): SafeHTML {
+  const prefillNote = suggestedHosts.length ? "Prefilled with the router's own addresses and the addresses cluster peers use to reach it. " : "";
   return html`
     <label>Hosts (names and IPs, comma or space separated)
-      <textarea name="hosts" rows="2" placeholder="${defaultHosts.join(", ")}"></textarea>
+      <textarea name="hosts" rows="3" placeholder="${defaultHosts.join(", ")}">${suggestedHosts.join(", ")}</textarea>
     </label>
-    <p class="dialog-note">Leave empty to use ${defaultHosts.join(", ") || "loopback addresses"}. Peers verify the host in their cluster URL against this list.</p>
+    <p class="dialog-note">${prefillNote}Leave empty to use ${defaultHosts.join(", ") || "loopback addresses"}. Peers verify the host in their cluster URL against this list.</p>
   `;
 }
 

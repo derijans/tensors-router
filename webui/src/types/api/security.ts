@@ -124,6 +124,14 @@ export interface SecuritySummary {
   pending_keys: SecurityPendingKey[];
   default_hosts: string[];
   cluster: SecurityClusterSettings;
+  cluster_peers?: SecurityClusterPeer[];
+}
+
+export interface SecurityClusterPeer {
+  node_id: string;
+  dial_host?: string;
+  observed_ip?: string;
+  master_host?: string;
 }
 
 export type SecurityClusterRole = "standalone" | "master" | "slave";

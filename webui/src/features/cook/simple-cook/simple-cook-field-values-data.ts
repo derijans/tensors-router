@@ -3,7 +3,15 @@ import { fileRoles } from "../../../domain/model-files";
 import { comparableValue, emptyComparableValue, optionSection, optionValueText } from "../../../domain/option-values";
 import { configLabel, sectionModelKeys } from "./simple-cook-data";
 
+export function strictChoices(definition: OptionDefinition | undefined, backendMode: string): string[] | undefined {
+  return definition?.choices_by_backend?.[backendMode];
+}
+
 export function fieldChoices(key: string, definition: OptionDefinition | undefined, context: FieldRenderContext): string[] {
+  const strict = strictChoices(definition, context.backendMode);
+  if (strict) {
+    return uniqueValues(strict);
+  }
   const choices = [
     ...(definition?.choices ?? []),
     ...modelChoicesForDefinition(definition, context),

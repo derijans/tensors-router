@@ -20,6 +20,7 @@ type securitySummary struct {
 	PendingKeys    []credentialstore.PendingKey  `json:"pending_keys"`
 	DefaultHosts   []string                      `json:"default_hosts"`
 	Cluster        SecurityClusterSettings       `json:"cluster"`
+	ClusterPeers   []securityClusterPeer         `json:"cluster_peers"`
 }
 
 func (admin *securityAdmin) handleSummary(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +55,7 @@ func (admin *securityAdmin) summary(ctx context.Context) (securitySummary, error
 		PendingKeys:    pendingKeys,
 		DefaultHosts:   append([]string{}, admin.defaultIdentityHosts...),
 		Cluster:        admin.cluster.clone(),
+		ClusterPeers:   admin.peers.list(),
 	}, nil
 }
 

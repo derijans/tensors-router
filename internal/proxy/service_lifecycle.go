@@ -99,7 +99,7 @@ func NewService(config ServiceConfig) *Service {
 		nodeID:      config.NodeID,
 	}
 	service.security = newSecurityAdmin(config.Security, config.NodeID)
-	service.securityNodes = newSecurityNodeRelay(service, config.Security.Credentials)
+	service.securityNodes = newSecurityNodeRelay(service, config.Security.Credentials, service.security.clusterPeers(), config.Security.Cluster.PublicURL)
 	service.webUI = newWebUIProxy(service, service.analytics)
 	service.benchmarks = newBenchmarkRunner(service, config.BenchmarkStore, logger)
 	service.downloads = downloads.New(downloadDeps{service: service}, config.Downloader, config.DownloaderCapability)

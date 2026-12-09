@@ -14,6 +14,7 @@ export type SimpleFieldControl =
   | {kind: "backend-mode"; value: string}
   | {kind: "unload-policy"; values: string[]}
   | {kind: "jinja-precedence"; value: string}
+  | {kind: "choice"; value: string; choices: string[]}
   | {kind: "text"; value: string; choices: string[]; datalistID: string};
 
 export interface SimpleFieldRow {
@@ -90,6 +91,8 @@ function fieldControlMarkup(key: string, control: SimpleFieldControl, virtual: b
       return unloadPolicySelect(control.values, virtual);
     case "jinja-precedence":
       return jinjaKwargsPrecedenceSelect(control.value, virtual);
+    case "choice":
+      return strictChoiceSelect(key, control.value, control.choices);
     case "text":
       return html`
         <input data-simple-field="${key}" list="${control.datalistID}" value="${control.value}">
@@ -128,6 +131,16 @@ function jinjaKwargsPrecedenceSelect(value: string, virtual: boolean): SafeHTML 
   return html`
     <select data-simple-field="${jinjaKwargsPrecedenceKey}" class="${virtual ? "virtual-runtime-select" : ""}">
       ${jinjaKwargsPrecedenceOptions(selectedValue)}
+    </select>
+  `;
+}
+
+function strictChoiceSelect(key: string, value: string, choices: readonly string[]): SafeHTML {
+  const keptValue = choices.includes(value) ? [] : [value];
+  return html`
+    <select data-simple-field="${key}">
+      ${keptValue.map(kept => optionElement(kept, kept || "not set", true))}
+      ${choices.map(choice => optionElement(choice, choice, choice === value))}
     </select>
   `;
 }

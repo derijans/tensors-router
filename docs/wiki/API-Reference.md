@@ -292,11 +292,12 @@ Slave nodes expose cluster-authenticated routes under `/router/v1/node/...` for 
   "certificates": [],
   "pending_keys": [],
   "default_hosts": ["slave-a.lan", "192.168.1.20"],
-  "cluster": {"role": "slave", "server_bind": "0.0.0.0:8080", "bind": "0.0.0.0:8090", "public_url": "https://slave-a.lan:8090", "master_url": "https://master.lan:8090", "slave_urls": []}
+  "cluster": {"role": "slave", "server_bind": "0.0.0.0:8080", "bind": "0.0.0.0:8090", "public_url": "https://slave-a.lan:8090", "master_url": "https://master.lan:8090", "slave_urls": []},
+  "cluster_peers": []
 }
 ```
 
-`status` is the `GET status` object. `api_certificate` is `{"present":false}` when no API certificate is active. `tokens` never contain secrets. Each pending key is `{"id","name","kind","dns_names","ip_addresses","request_pem","created_at"}`; its private key stays on the router. `default_hosts` are the host names and IP addresses suggested for new certificates. `cluster` holds `cluster.role`, `server.bind`, `cluster.bind`, `cluster.public_url`, `cluster.master_url` and `cluster.slave_urls` from the router configuration. It contains no secrets. The local, node and relayed summaries all carry it.
+`status` is the `GET status` object. `api_certificate` is `{"present":false}` when no API certificate is active. `tokens` never contain secrets. Each pending key is `{"id","name","kind","dns_names","ip_addresses","request_pem","created_at"}`; its private key stays on the router. `default_hosts` are the host names and IP addresses suggested for new certificates. `cluster` holds `cluster.role`, `server.bind`, `cluster.bind`, `cluster.public_url`, `cluster.master_url` and `cluster.slave_urls` from the router configuration. It contains no secrets. The local, node and relayed summaries all carry it. `cluster_peers` lists, on a master, what it saw when each slave last registered: `{"node_id","dial_host","observed_ip","master_host"}`. `dial_host` is the host of the slave's `cluster.slave_urls` entry, `observed_ip` is the address the registration came from (behind NAT this is the NAT address), and `master_host` is the host the slave used to reach the master. The list is kept in memory, refills after a master restart as slaves register again, and is empty on slaves and standalone routers.
 
 Credential errors use the usual error body: `400` for invalid input, including a signed certificate that matches no pending key, `404` for an unknown token, certificate or request, and `409` for a name already in use.
 
@@ -326,7 +327,7 @@ A master relays the same operations from `/router/v1/site/security/nodes/{node_i
 
 - `POST trust` also accepts `{"certificate_id"}` naming a CA or trusted CA stored on the master. The master sends that certificate's public PEM to the slave as a `trusted_authority`.
 - `POST cluster-token` takes an optional `{"name"}`. The master sends its own cluster token to the slave and answers `400` when it has none.
-- `POST issue` (`{"authority_id","kind","name","hosts","activate"}`, `kind` is `identity` or `api_certificate`) creates a certificate request on the slave, signs it with the master's CA, and installs the result on the slave with source `master`. Before signing, the master checks that the request names `name` and, when `hosts` is given, exactly those hosts; a mismatch answers `502`. It returns `201` with the certificate. When the check, signing or installing fails, the master deletes the request on the slave again. The private key never reaches the master. The local `POST /router/v1/site/security/issue` takes the same body.
+- `POST issue` (`{"authority_id","kind","name","hosts","activate"}`, `kind` is `identity` or `api_certificate`) creates a certificate request on the slave, signs it with the master's CA, and installs the result on the slave with source `master`. When `hosts` is empty, the master fills it with the slave's `default_hosts`, the slave's `dial_host` and its `observed_ip`; slave-reported hosts that name the master are left out. Before signing, the master checks that the request names `name` and exactly those hosts; a mismatch answers `502`. It returns `201` with the certificate. When the check, signing or installing fails, the master deletes the request on the slave again. The private key never reaches the master. The local `POST /router/v1/site/security/issue` takes the same body.
 
 An unknown `node_id` answers `404`, an unreachable slave `502`. Errors from the slave are passed on with the slave's status and message.
 

@@ -41,6 +41,7 @@ type securityAdmin struct {
 	listeners            []SecurityListener
 	profile              *securityProfile
 	cluster              SecurityClusterSettings
+	peers                *securityClusterPeers
 }
 
 func newSecurityAdmin(config SecurityConfig, nodeID string) *securityAdmin {
@@ -51,7 +52,22 @@ func newSecurityAdmin(config SecurityConfig, nodeID string) *securityAdmin {
 		listeners:            append([]SecurityListener{}, config.Listeners...),
 		profile:              newSecurityProfile(config.Profile),
 		cluster:              config.Cluster.clone(),
+		peers:                newSecurityClusterPeers(),
 	}
+}
+
+func (admin *securityAdmin) recordRegisteredPeer(peer securityClusterPeer) {
+	if admin == nil {
+		return
+	}
+	admin.peers.record(peer)
+}
+
+func (admin *securityAdmin) clusterPeers() *securityClusterPeers {
+	if admin == nil {
+		return nil
+	}
+	return admin.peers
 }
 
 func (admin *securityAdmin) guarded(handler http.HandlerFunc) http.HandlerFunc {

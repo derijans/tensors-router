@@ -21,12 +21,14 @@ type securityRelayDeps interface {
 }
 
 type securityNodeRelay struct {
-	deps        securityRelayDeps
-	credentials *credentialstore.Live
+	deps             securityRelayDeps
+	credentials      *credentialstore.Live
+	peers            *securityClusterPeers
+	masterPublicHost string
 }
 
-func newSecurityNodeRelay(deps securityRelayDeps, credentials *credentialstore.Live) *securityNodeRelay {
-	return &securityNodeRelay{deps: deps, credentials: credentials}
+func newSecurityNodeRelay(deps securityRelayDeps, credentials *credentialstore.Live, peers *securityClusterPeers, masterPublicURL string) *securityNodeRelay {
+	return &securityNodeRelay{deps: deps, credentials: credentials, peers: peers, masterPublicHost: urlCertificateHost(masterPublicURL)}
 }
 
 func (relay *securityNodeRelay) routes() []routing.Route {
@@ -49,7 +51,7 @@ func (relay *securityNodeRelay) handle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	node := securityNodeClient{deps: relay.deps, nodeURL: nodeURL}
+	node := securityNodeClient{deps: relay.deps, nodeID: nodeID, nodeURL: nodeURL}
 	switch {
 	case r.Method == http.MethodPost && suffix == "trust":
 		relay.trust(w, r, node, requestJSON)

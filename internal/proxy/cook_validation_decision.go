@@ -13,7 +13,7 @@ const decisionTypeOption = "decision_type"
 
 func validateDecisionType(group cookGroup, fact cookNodeFacts, options cook.Options) []cook.ValidationIssue {
 	value, present := selectedOptions(group, fact, options)[decisionTypeOption]
-	choices := decisionTypeChoicesForBackend(fact.backendMode)
+	choices := catalog.DecisionTypeChoices(fact.backendMode)
 	if !present || decisionTypeAccepted(value, choices) {
 		return nil
 	}
@@ -32,10 +32,6 @@ func decisionTypeAccepted(value json.RawMessage, choices []string) bool {
 		return false
 	}
 	return decisionType == "" || slices.Contains(choices, decisionType)
-}
-
-func decisionTypeChoicesForBackend(mode string) []string {
-	return append([]string{catalog.DecisionTypeAuto, catalog.DecisionTypeNone}, catalog.DecisionTypesForBackend(mode)...)
 }
 
 type decisionCapabilityDetector interface {

@@ -16,6 +16,7 @@ const securityRelayBodyLimit = 1 << 20
 
 type securityNodeClient struct {
 	deps    securityRelayDeps
+	nodeID  string
 	nodeURL string
 }
 

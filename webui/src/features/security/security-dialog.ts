@@ -10,7 +10,7 @@ import {
   tokenFormMarkup
 } from "./security-forms-view";
 import { certificateRequestFormMarkup, installSignedFormMarkup, masterIssueFormMarkup, trustMasterFormMarkup } from "./security-request-forms-view";
-import { currentSecurityTarget, displayedDefaultHosts, localCertificates } from "./security-selection";
+import { currentSecurityTarget, displayedCertificateHosts, displayedDefaultHosts, localCertificates } from "./security-selection";
 import { securityTargetSubject } from "./security-target-data";
 
 export function openTokenForm(): void {
@@ -18,7 +18,7 @@ export function openTokenForm(): void {
 }
 
 export function openGenerateIdentityForm(): void {
-  openSecurityDialog(generateIdentityFormMarkup(displayedDefaultHosts(), securityTargetSubject(currentSecurityTarget())));
+  openSecurityDialog(generateIdentityFormMarkup(displayedCertificateHosts(), displayedDefaultHosts(), securityTargetSubject(currentSecurityTarget())));
 }
 
 export function openImportCertificateForm(): void {
@@ -34,7 +34,7 @@ export function openIssueForm(authorityID: string, authorityName: string): void 
 }
 
 export function openCertificateRequestForm(): void {
-  openSecurityDialog(certificateRequestFormMarkup(displayedDefaultHosts(), securityTargetSubject(currentSecurityTarget())));
+  openSecurityDialog(certificateRequestFormMarkup(displayedCertificateHosts(), displayedDefaultHosts(), securityTargetSubject(currentSecurityTarget())));
 }
 
 export function openInstallSignedForm(): void {
@@ -44,7 +44,7 @@ export function openInstallSignedForm(): void {
 export function openMasterIssueForm(): void {
   const target = currentSecurityTarget();
   if (target.scope === "node") {
-    openSecurityDialog(masterIssueFormMarkup(target.nodeID, authorities(localCertificates()), displayedDefaultHosts()));
+    openSecurityDialog(masterIssueFormMarkup(target.nodeID, authorities(localCertificates()), displayedCertificateHosts(), displayedDefaultHosts()));
   }
 }
 

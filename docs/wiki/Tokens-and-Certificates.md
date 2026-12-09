@@ -223,6 +223,8 @@ From the master you can, on each slave:
 
 Changes to `cluster.bind` and the peer URLs in a slave's `config.yaml`, and restarts, are still done on the slave itself. `security.profile` can be switched from the master.
 
+The host lists in these forms, and in the setup wizard, are prefilled. For a slave they hold the slave's own addresses, the host in the master's `cluster.slave_urls` entry for it, and the IP address its last registration came from. For the master they hold its own addresses and the hosts the slaves use in their `cluster.master_url`. Behind NAT the registration address is the NAT address; remove it if peers do not dial it. When a host list sent to the master is empty, the master fills it the same way and still checks the slave's request against it.
+
 Private keys never leave a node. When the master issues a certificate for a slave, the slave creates the key and a certificate request, the master signs the request with its CA, and the slave installs the signed certificate with source `master`. If signing or installing fails, the master removes the request from the slave again. No node route accepts or returns a private key.
 
 The master reaches a slave the same way it does for routing: the slave must hold the master's cluster token, and when the slave serves HTTPS to its peers it must trust the master's identity. The Security tab shows an error for a slave the master cannot reach.

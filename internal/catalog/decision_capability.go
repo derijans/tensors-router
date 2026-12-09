@@ -74,6 +74,10 @@ func DecisionTypesForBackend(mode string) []string {
 	return slices.Clone(decisionTypeVocabularyForBackend(mode).types)
 }
 
+func DecisionTypeChoices(mode string) []string {
+	return append([]string{DecisionTypeAuto, DecisionTypeNone}, DecisionTypesForBackend(mode)...)
+}
+
 func decisionTypeVocabularyForBackend(mode string) decisionTypeVocabulary {
 	if mode == backendmode.VLLM {
 		return vllmDecisionTypeVocabulary()

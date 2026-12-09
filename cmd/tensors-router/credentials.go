@@ -104,21 +104,11 @@ func defaultIdentityHosts(cfg config.Config) []string {
 	} else {
 		hosts = append(hosts, bindHost)
 	}
+	if clusterBindHost := certgen.BindHost(cfg.Cluster.Bind); !certgen.IsWildcardHost(clusterBindHost) {
+		hosts = append(hosts, clusterBindHost)
+	}
 	if publicURL, err := url.Parse(cfg.Cluster.PublicURL); err == nil && publicURL.Hostname() != "" {
 		hosts = append(hosts, publicURL.Hostname())
 	}
-	return uniqueHosts(hosts)
-}
-
-func uniqueHosts(hosts []string) []string {
-	seen := map[string]bool{}
-	unique := make([]string, 0, len(hosts))
-	for _, host := range hosts {
-		key := strings.ToLower(host)
-		if !seen[key] {
-			seen[key] = true
-			unique = append(unique, host)
-		}
-	}
-	return unique
+	return certgen.MergeHosts(hosts)
 }

@@ -62,6 +62,7 @@ export interface FieldRenderContext {
   otherNodeModels: Model[];
   comparableBySection: Map<string, Model[]>;
   currentFields: Options;
+  backendMode: string;
 }
 
 export interface FieldGroup {

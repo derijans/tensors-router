@@ -26,6 +26,14 @@ func (relay *securityNodeRelay) issue(w http.ResponseWriter, r *http.Request, no
 	if !ok {
 		return
 	}
+	if len(request.Hosts) == 0 {
+		hosts, err := relay.suggestedNodeHosts(r.Context(), node)
+		if err != nil {
+			writeSecurityRelayError(w, err)
+			return
+		}
+		request.Hosts = hosts
+	}
 	var pending credentialstore.PendingKey
 	create := securityCertificateRequestCreate{Name: request.Name, Kind: string(kind), Hosts: request.Hosts}
 	if err := node.call(r.Context(), http.MethodPost, "csr", create, &pending); err != nil {

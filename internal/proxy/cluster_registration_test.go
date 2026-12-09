@@ -58,3 +58,45 @@ func TestNodeRegistrationConflictReturnsStableCodeWithoutRegistryMutation(t *tes
 		t.Fatal("rejected node URL was authorized")
 	}
 }
+
+func TestNodeRegistrationRecordsObservedPeerAddressOnlyWhenAccepted(t *testing.T) {
+	backendURL, err := url.Parse("http://127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(ServiceConfig{
+		Backend:       &fakeBackend{url: backendURL, healthy: true},
+		Catalog:       catalog.New(t.TempDir()),
+		Registry:      cluster.NewRegistry(cluster.RoleMaster, "master", "http://master"),
+		ClusterRole:   cluster.RoleMaster,
+		ClusterToken:  "secret",
+		NodeID:        "master",
+		NodeURL:       "http://master",
+		SlaveURLs:     []string{"http://slave-a:8443", "http://slave-b"},
+		ClusterClient: cluster.NewClient("secret", "http://master"),
+		Logger:        log.New(io.Discard, "", 0),
+	})
+	register := func(body string, remoteAddr string) int {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, "http://master.lan:8443/router/v1/node/register", strings.NewReader(body))
+		request.RemoteAddr = remoteAddr
+		request.Header.Set("Authorization", "Bearer secret")
+		request.Header.Set("Content-Type", "application/json")
+		service.ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+	if code := register(`{"node_id":"intruder","node_url":"http://unlisted","protocol_version":2}`, "10.0.0.66:4000"); code != http.StatusBadRequest {
+		t.Fatalf("unlisted node registration status %d", code)
+	}
+	if code := register(`{"node_id":"slave","node_url":"http://slave-a:8443","protocol_version":2}`, "10.0.0.7:4000"); code != http.StatusOK {
+		t.Fatalf("registration status %d", code)
+	}
+	if code := register(`{"node_id":"slave","node_url":"http://slave-b","protocol_version":2}`, "10.0.0.8:4000"); code != http.StatusConflict {
+		t.Fatalf("conflicting registration status %d", code)
+	}
+	peers := service.security.clusterPeers().list()
+	want := []securityClusterPeer{{NodeID: "slave", DialHost: "slave-a", ObservedIP: "10.0.0.7", MasterHost: "master.lan"}}
+	if len(peers) != 1 || peers[0] != want[0] {
+		t.Fatalf("recorded peers %#v, want %#v", peers, want)
+	}
+}

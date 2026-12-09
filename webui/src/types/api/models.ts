@@ -129,6 +129,7 @@ export interface OptionDefinition {
   section?: string;
   value_type: string;
   choices?: string[];
+  choices_by_backend?: Record<string, string[]>;
   backends?: string[];
   native_flag?: string;
   cuda_only?: boolean;

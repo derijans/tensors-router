@@ -20,6 +20,7 @@ import { registerOperationRetry, runOperation } from "./features/shell/operation
 import { showApp, showLogin } from "./features/shell/render-dashboard";
 import { registerRoutingLinksDialog } from "./features/models/routing-links/routing-links-dialog";
 import { bindGlobalSearch } from "./features/search/search";
+import { bindSelectSearch } from "./features/select-search/select-search-bindings";
 import { registerSeparateRuntimeDialog } from "./features/models/separate-runtime/separate-runtime-dialog";
 import { activateTab, bindNavigation } from "./features/shell/navigation";
 import { state } from "./state/app-state";
@@ -28,6 +29,7 @@ bindNavigation();
 bindSession();
 bindRouterControls();
 bindGlobalSearch();
+bindSelectSearch();
 bindOverview();
 bindNodes();
 bindWebUIs();

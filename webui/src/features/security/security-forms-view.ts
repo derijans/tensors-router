@@ -16,10 +16,10 @@ export function tokenFormMarkup(): SafeHTML {
   `, "Create");
 }
 
-export function generateIdentityFormMarkup(defaultHosts: readonly string[], subject: string): SafeHTML {
+export function generateIdentityFormMarkup(suggestedHosts: readonly string[], defaultHosts: readonly string[], subject: string): SafeHTML {
   return formFrame("generate", "Generate self-signed identity", html`
     ${nameField()}
-    ${hostsField(defaultHosts)}
+    ${hostsField(suggestedHosts, defaultHosts)}
     ${labelledToggle({name: "activate"}, true, `Activate as the identity of ${subject}`)}
     <p class="dialog-note">Peers trust a self-signed identity once they import its certificate as a pinned peer.</p>
   `, "Generate");
@@ -51,7 +51,7 @@ export function issueFormMarkup(authorityID: string, authorityName: string, defa
   return formFrame("issue", `Issue identity from ${authorityName}`, html`
     <input type="hidden" name="authority_id" value="${authorityID}">
     ${nameField("Identity name")}
-    ${hostsField(defaultHosts)}
+    ${hostsField([], defaultHosts)}
     ${labelledToggle({name: "install_locally"}, false, "Install on this router instead of downloading")}
     ${labelledToggle({name: "activate"}, false, "Activate after installing")}
   `, "Issue");

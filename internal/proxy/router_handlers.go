@@ -141,6 +141,7 @@ func (service *Service) handleNodeRegister(w http.ResponseWriter, r *http.Reques
 		service.writeClientError(w, http.StatusInternalServerError, "cluster_error", err)
 		return
 	}
+	service.security.recordRegisteredPeer(registeredClusterPeer(snapshot.NodeID, snapshot.NodeURL, r.RemoteAddr, r.Host))
 	openai.WriteJSON(w, http.StatusOK, map[string]any{
 		"ok":                       true,
 		"protocol_version":         cluster.ProtocolVersion,
