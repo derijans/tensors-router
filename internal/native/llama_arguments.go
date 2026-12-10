@@ -31,7 +31,7 @@ func llamaArguments(metadata catalog.RuntimeConfig, target launchTarget) ([]stri
 	appendFlag(&args, "--jinja", metadata.Jinja)
 	appendOptionalBoolArg(&args, "--reasoning-preserve", "--no-reasoning-preserve", metadata.ReasoningPreserve.Bool())
 	appendStringArg(&args, "--rpc", metadata.RPCTargets)
-	appendFlag(&args, "--embeddings", strings.TrimSpace(metadata.EmbeddingsModel) != "" && !metadata.RunEmbedSeparate)
+	appendFlag(&args, "--embeddings", strings.TrimSpace(metadata.EmbeddingsModel) != "" && !metadata.RunsSeparate())
 	appendStringArg(&args, "--pooling", metadata.Pooling)
 	appendStringArg(&args, "--cache-type-k", firstNonEmpty(metadata.CacheTypeK, metadata.QuantKV))
 	appendStringArg(&args, "--cache-type-v", firstNonEmpty(metadata.CacheTypeV, metadata.QuantKV))

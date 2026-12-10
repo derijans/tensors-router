@@ -60,6 +60,7 @@ type Model struct {
 	ChatTemplate     ChatTemplateProfile `json:"-"`
 	ServedNames      []string
 	VLLMTask         string
+	DecisionDefault  bool
 }
 
 func New(dir string) *Catalog {

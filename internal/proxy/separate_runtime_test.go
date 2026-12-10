@@ -43,7 +43,7 @@ func newSeparatePoolTestService(t *testing.T, limit int, configs map[string]stri
 	for id := range configs {
 		separates[id] = &fakeBackend{url: backendURL, healthy: true}
 	}
-	factory := func(name string, _ string) (Backend, error) {
+	factory := func(name string, _ SeparatePoolLane) (Backend, error) {
 		for id, backend := range separates {
 			if strings.Contains(name, id) {
 				return backend, nil

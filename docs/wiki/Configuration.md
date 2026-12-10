@@ -285,7 +285,7 @@ All size fields are positive integers. Replay and selector scan limits cannot ex
 | `limits.max_stream_request_gb` | Positive integer, GiB | `32` | Maximum streamed request body. |
 | `limits.max_stream_response_gb` | Positive integer, GiB | `32` | Maximum streamed backend response. |
 | `limits.selector_scan_mb` | Positive integer, MiB | `64` | Maximum prefix scanned to locate a model selector. |
-| `limits.separate_runtimes` | Integer ≥ 1 | `5` | Maximum co-resident separate backend processes per node. At the cap the least-recently-used one is unloaded. See [Separate runtimes](Backends#separate-runtimes). |
+| `limits.separate_runtimes` | Integer ≥ 1 | `5` | Maximum co-resident separate backend processes per node, counting both separate embedding processes and resident decision processes. At the cap the least-recently-used one is unloaded. Processes that are still being started or loaded are skipped, so the count can briefly exceed the cap. Each process has its own CUDA context; prefer CPU placement for small decision and embedding models. The vLLM pooling runtime is not counted. See [Separate runtimes](Backends#separate-runtimes). |
 | `limits.drain_timeout` | Positive duration string | `15m` | Maximum graceful drain time during unload, restart, or shutdown. |
 
 ## WebUI configuration

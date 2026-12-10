@@ -64,8 +64,14 @@ export interface MusicCapability {
   low_vram?: boolean;
 }
 
+export interface DecisionCapability {
+  type: string;
+  generates_text?: boolean;
+}
+
 export interface Capabilities {
   llm?: boolean;
+  decisions?: DecisionCapability;
   image?: ImageCapabilities;
   embeddings?: EmbeddingCapability;
   multimodal?: MultimodalCapability;
@@ -101,6 +107,7 @@ export interface Model {
   asset_failure?: string;
   benchmark?: ModelBenchmark;
   disabled?: boolean;
+  decision_default?: boolean;
 }
 
 export interface ModelStateRequest {

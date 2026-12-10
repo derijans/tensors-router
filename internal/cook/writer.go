@@ -87,6 +87,7 @@ func (writer Writer) write(request NodeConfigRequest) (ConfigResult, error) {
 		return ConfigResult{}, err
 	}
 	if !request.DryRun {
+		migrateLegacyRunSeparate(body)
 		if err := os.MkdirAll(writer.ConfigDir, 0o755); err != nil {
 			return ConfigResult{}, err
 		}
@@ -663,13 +664,15 @@ var textKeys = []string{
 	"visionmaxres",
 	"visionmintokens",
 	"visionmaxtokens",
+	catalog.DecisionDefaultKey,
 }
 
 var embeddingKeys = []string{
 	"embeddingsmodel",
 	"embeddingsmaxctx",
 	"embeddingsgpu",
-	"run_embed_separate",
+	catalog.LegacyRunEmbedSeparateKey,
+	catalog.RunSeparateKey,
 }
 
 var voiceKeys = []string{

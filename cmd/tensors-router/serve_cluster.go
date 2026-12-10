@@ -29,7 +29,19 @@ func (runtime *serveRuntime) clusterSyncConfig() routercluster.SyncConfig {
 		HealthInterval:  cfg.Cluster.HealthInterval,
 		SyncConcurrency: cfg.Cluster.SyncConcurrency,
 		AcceptNodeURL:   func(nodeURL string) error { return clusterClient.AllowBaseURLs(nodeURL) },
+		LocalSnapshot:   runtime.localNodeSnapshot,
 	}
+}
+
+func (runtime *serveRuntime) localNodeSnapshot(ctx context.Context) routercluster.Snapshot {
+	if runtime.router == nil {
+		return runtime.registry.Snapshot()
+	}
+	snapshot, err := runtime.router.NodeSnapshot(ctx)
+	if err != nil {
+		return runtime.registry.Snapshot()
+	}
+	return snapshot
 }
 
 func (runtime *serveRuntime) syncConfiguredSlaves(ctx context.Context, syncConfig routercluster.SyncConfig) {

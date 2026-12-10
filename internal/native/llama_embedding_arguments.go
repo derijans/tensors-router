@@ -20,8 +20,8 @@ func llamaEmbeddingArguments(metadata catalog.RuntimeConfig, target launchTarget
 	if modelPath == "" {
 		return nil, fmt.Errorf("llama embeddings config has no embeddingsmodel")
 	}
-	if !metadata.RunEmbedSeparate {
-		return nil, fmt.Errorf("llama embeddings config does not enable run_embed_separate")
+	if !metadata.RunsSeparate() {
+		return nil, fmt.Errorf("llama embeddings config does not enable %s", catalog.RunSeparateKey)
 	}
 	args := []string{
 		"--host", target.host,

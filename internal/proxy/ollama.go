@@ -371,12 +371,11 @@ func (service *Service) loadedRuntimeConfigFiles(ctx context.Context) (map[strin
 		markHealthyRuntimeConfig(ctx, family.textRuntime, loadedFiles)
 		markHealthyRuntimeConfig(ctx, family.embeddingsRuntime, loadedEmbeddingFiles)
 	}
-	if service.separatePool != nil {
-		for _, entry := range service.separatePool.snapshot() {
-			if entry.lane == "embeddings" {
-				markHealthyRuntimeConfig(ctx, entry.runtime, loadedEmbeddingFiles)
-			}
-		}
+	for _, runtime := range service.separatePoolRuntimesServing(readinessText) {
+		markHealthyRuntimeConfig(ctx, runtime, loadedFiles)
+	}
+	for _, runtime := range service.separatePoolRuntimesServing(readinessEmbeddings) {
+		markHealthyRuntimeConfig(ctx, runtime, loadedEmbeddingFiles)
 	}
 	return loadedFiles, loadedEmbeddingFiles
 }

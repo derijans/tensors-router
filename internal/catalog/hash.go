@@ -260,7 +260,7 @@ func ConfigHash(content []byte) string {
 	if err := json.Unmarshal(content, &value); err != nil {
 		return hashBytes(content)
 	}
-	normalized := normalizeConfigValue("", value)
+	normalized := normalizeConfigValue("", withoutDecisionDefault(value))
 	encoded, err := json.Marshal(normalized)
 	if err != nil {
 		return hashBytes(content)

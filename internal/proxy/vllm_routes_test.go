@@ -58,23 +58,68 @@ func TestVLLMRequestModelIDPreservesServedNames(t *testing.T) {
 	}
 }
 
-func TestSelectorlessVLLMSelectionPrefersLoadedAndRejectsAmbiguity(t *testing.T) {
-	models := []cluster.Model{
-		{PublicID: "idle", LocalID: "idle", Filename: "idle.kcpps", ConfigHash: "idle-hash", BackendMode: BackendModeVLLM, HasLLM: true, Available: true, VLLMTask: "generate"},
-		{PublicID: "loaded", LocalID: "loaded", Filename: "loaded.kcpps", ConfigHash: "loaded-hash", BackendMode: BackendModeVLLM, HasLLM: true, Available: true, Loaded: true, VLLMTask: "generate"},
+const vllmClassificationPoolingConfig = `{"backend_mode":"vllm","vllm":{"runner":"pooling","task":"classification"}}`
+
+const tokenizePath = "/tokenize"
+
+func postTokenize(service *Service, body string) *httptest.ResponseRecorder {
+	return postDecisionRequest(service, tokenizePath, body, nil)
+}
+
+func TestSelectorlessTokenizePrefersLoadedLocalPoolingModel(t *testing.T) {
+	for _, separateEmbeddings := range []bool{false, true} {
+		loadedPool := vllmClassificationPoolingConfig
+		if separateEmbeddings {
+			loadedPool = withSeparateEmbeddings(loadedPool)
+		}
+		service, runtimes := newRegistryBackedVLLMDecisionService(t, map[string]string{"a-pool": vllmClassificationPoolingConfig, "b-pool": loadedPool})
+		if recorder := postTokenize(service, `{"model":"b-pool","prompt":"x"}`); recorder.Code != http.StatusOK {
+			t.Fatalf("separate=%t loading b-pool: status=%d body=%s", separateEmbeddings, recorder.Code, recorder.Body.String())
+		}
+
+		recorder := postTokenize(service, `{"prompt":"x"}`)
+
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("separate=%t: status=%d body=%s, want the loaded pooling model", separateEmbeddings, recorder.Code, recorder.Body.String())
+		}
+		bodies := runtimes.poolingRuntime(separateEmbeddings).bodies(tokenizePath)
+		if len(bodies) != 2 || runtimes.requestCount() != 2 {
+			t.Fatalf("separate=%t: pooling runtime received %q, want both requests there", separateEmbeddings, bodies)
+		}
+		if held := poolingRuntimeConfig(t, service, separateEmbeddings); held != "b-pool.kcpps" {
+			t.Fatalf("separate=%t: pooling runtime holds %q after the selectorless request, want b-pool.kcpps without a switch", separateEmbeddings, held)
+		}
 	}
-	selected, err := selectClusterVLLMModel(models, "/generative_scoring")
-	if err != nil || selected != "loaded" {
-		t.Fatalf("loaded model was not preferred selected=%q error=%v", selected, err)
+}
+
+func poolingRuntimeConfig(t *testing.T, service *Service, separateEmbeddings bool) string {
+	t.Helper()
+	runtime, err := service.runtimeForBackendMode(BackendModeVLLM, embeddingsReadiness(separateEmbeddings))
+	if err != nil {
+		t.Fatal(err)
 	}
-	models[0].Loaded = true
-	if _, err := selectClusterVLLMModel(models, "/generative_scoring"); err == nil || !strings.Contains(err.Error(), "multiple compatible") {
-		t.Fatalf("ambiguous loaded models were accepted: %v", err)
+	_, filename := runtime.state.loadedModel()
+	return filename
+}
+
+func TestSelectorlessTokenizeRefusesTwoLoadedLocalPoolingModels(t *testing.T) {
+	service, runtimes := newRegistryBackedVLLMDecisionService(t, map[string]string{
+		"a-pool": vllmClassificationPoolingConfig,
+		"b-pool": withSeparateEmbeddings(vllmClassificationPoolingConfig),
+	})
+	for _, modelID := range []string{"a-pool", "b-pool"} {
+		if recorder := postTokenize(service, `{"model":"`+modelID+`","prompt":"x"}`); recorder.Code != http.StatusOK {
+			t.Fatalf("loading %s: status=%d body=%s", modelID, recorder.Code, recorder.Body.String())
+		}
 	}
-	models[0].Loaded = false
-	models[1].Loaded = false
-	if _, err := selectClusterVLLMModel(models, "/generative_scoring"); err == nil || !strings.Contains(err.Error(), "multiple compatible") {
-		t.Fatalf("ambiguous idle models were accepted: %v", err)
+
+	recorder := postTokenize(service, `{"prompt":"x"}`)
+
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "a-pool, b-pool") {
+		t.Fatalf("status=%d body=%s, want ambiguity between the two loaded pooling models", recorder.Code, recorder.Body.String())
+	}
+	if count := runtimes.requestCount(); count != 2 {
+		t.Fatalf("ambiguous request reached the vLLM runtimes: %d requests", count)
 	}
 }
 
@@ -183,29 +228,15 @@ func assertVLLMModelIDs(t *testing.T, service *Service, included []string, exclu
 }
 
 func TestSelectorlessVLLMRequestRejectsAmbiguousCatalog(t *testing.T) {
-	configDir := t.TempDir()
-	for _, name := range []string{"first", "second"} {
-		if err := os.WriteFile(filepath.Join(configDir, name+".kcpps"), []byte(`{"backend_mode":"vllm","vllm":{"task":"generative_scoring"}}`), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	backendURL, err := url.Parse("http://unused.invalid")
-	if err != nil {
-		t.Fatal(err)
-	}
-	backend := &fakeBackend{url: backendURL, healthy: true}
-	service := NewService(ServiceConfig{
-		BackendMode: BackendModeVLLM,
-		BackendFamilies: map[string]BackendFamilyConfig{
-			BackendModeVLLM: {TextBackend: backend, EmbeddingsBackend: backend, TranscriptionBackend: backend},
-		},
-		Catalog: catalog.New(configDir),
-		Logger:  log.New(io.Discard, "", 0),
-	})
+	scoringConfig := `{"backend_mode":"vllm","vllm":{"task":"generative_scoring"}}`
+	service, runtimes := newRegistryBackedVLLMDecisionService(t, map[string]string{"first": scoringConfig, "second": scoringConfig})
 	recorder := httptest.NewRecorder()
 	service.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/generative_scoring", strings.NewReader(`{"prompt":"hello"}`)))
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), `"type":"ambiguous_model_selector"`) {
 		t.Fatalf("unexpected ambiguity response status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	if count := runtimes.requestCount(); count != 0 {
+		t.Fatalf("ambiguous request reached the vLLM runtimes %d times", count)
 	}
 }
 

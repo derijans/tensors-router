@@ -183,6 +183,7 @@ type Service struct {
 	downloads                 *downloads.Handlers
 	client                    *http.Client
 	logger                    *log.Logger
+	decisionDefaultConflicts  decisionDefaultConflictLog
 	shutdown                  func()
 	sdcppJobs                 *sdcppJobStore
 	vllmResponses             *vllmResponseStore

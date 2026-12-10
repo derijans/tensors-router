@@ -54,13 +54,16 @@ func configNamesImageModel(values map[string]json.RawMessage) bool {
 func launchFingerprintValues(values map[string]json.RawMessage, injectsGenerationDefaults bool) map[string]json.RawMessage {
 	launch := make(map[string]json.RawMessage, len(values))
 	for key, value := range values {
-		if strings.HasPrefix(key, routerOnlyKeyPrefix) {
+		if strings.HasPrefix(key, routerOnlyKeyPrefix) || isRunSeparateKey(key) {
 			continue
 		}
 		if injectsGenerationDefaults && (key == GenerationDefaultsKey || key == GenerationDefaultsOverwriteKey) {
 			continue
 		}
 		launch[key] = value
+	}
+	if configValuesRunSeparate(values) {
+		launch[RunSeparateKey] = json.RawMessage("true")
 	}
 	return launch
 }

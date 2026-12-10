@@ -135,19 +135,16 @@ func (service *Service) openRemoteRealtime(r *http.Request, route cluster.Route,
 
 func registryVLLMVoiceModelForServedName(models []cluster.Model, servedName string) (cluster.Model, bool) {
 	var selected cluster.Model
-	identity := ""
 	for _, model := range models {
 		if model.Disabled || model.BackendMode != BackendModeVLLM || !model.HasVoice || !servedNameIn(servedName, model.ServedNames) {
 			continue
 		}
-		candidateIdentity := firstNonEmpty(model.ConfigHash, model.Filename+"\x00"+model.LocalID)
-		if identity != "" && identity != candidateIdentity {
+		if selected.PublicID != "" && selected.PublicID != model.PublicID {
 			return cluster.Model{}, false
 		}
-		identity = candidateIdentity
 		selected = model
 	}
-	return selected, identity != ""
+	return selected, selected.PublicID != ""
 }
 
 func servedNameIn(name string, servedNames []string) bool {

@@ -24,6 +24,7 @@ func (catalog *Catalog) withMetadata(model Model, includeModelHash bool) Model {
 	}
 	model.Options = options
 	applyAssetState(&model, content)
+	applyDecisionDefault(&model, options)
 	model.ChatTemplate = ChatTemplateProfileForConfig(content, catalog.requestProfiles)
 	var metadata configMetadata
 	if err := json.Unmarshal(content, &metadata); err != nil {

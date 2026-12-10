@@ -77,6 +77,13 @@ func (runtimes vllmDecisionRuntimes) requestCount() int {
 	return runtimes.text.requestCount() + runtimes.embeddings.requestCount()
 }
 
+func (runtimes vllmDecisionRuntimes) poolingRuntime(separateEmbeddings bool) *vllmRuntimeRecorder {
+	if separateEmbeddings {
+		return runtimes.embeddings
+	}
+	return runtimes.text
+}
+
 func newVLLMRuntimeBackend(t *testing.T, recorder *vllmRuntimeRecorder) *fakeBackend {
 	t.Helper()
 	server := httptest.NewServer(recorder.handler(t))
@@ -212,7 +219,7 @@ func assertSameJSON(t *testing.T, got string, want string) {
 }
 
 func TestVLLMSelectorlessSystemOnePicksTheOnlyDecisionModel(t *testing.T) {
-	service, runtimes := newVLLMDecisionService(t, map[string]string{"decider": vllmNextTokenDecisionConfig, "plain": vllmPlainGenerateConfig})
+	service, runtimes := newRegistryBackedVLLMDecisionService(t, map[string]string{"decider": vllmNextTokenDecisionConfig, "plain": vllmPlainGenerateConfig})
 
 	recorder := postDecisionRequest(service, pathSystemOne, `{"state":"hi","questions":{"q1":{"type":"choice"}}}`, nil)
 
@@ -224,26 +231,40 @@ func TestVLLMSelectorlessSystemOnePicksTheOnlyDecisionModel(t *testing.T) {
 	}
 }
 
-func TestVLLMSelectorlessSystemOneRejectsTwoIdleDecisionModels(t *testing.T) {
-	service, runtimes := newVLLMDecisionService(t, map[string]string{"decider": vllmNextTokenDecisionConfig, "d3": vllmDecisionThreeConfig})
+func TestVLLMSelectorlessSystemOnePicksFirstOfTwoIdleDecisionModels(t *testing.T) {
+	service, runtimes := newRegistryBackedVLLMDecisionService(t, map[string]string{"decider": vllmNextTokenDecisionConfig, "d3": vllmDecisionThreeConfig})
 
 	recorder := postDecisionRequest(service, pathSystemOne, `{"questions":{}}`, nil)
 
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s, want d3 as the first idle decision model by byte order", recorder.Code, recorder.Body.String())
+	}
+	if bodies := runtimes.poolingRuntime(false).bodies(pathSystemOne); len(bodies) != 1 || !strings.Contains(bodies[0], `"model":"d3"`) || runtimes.requestCount() != 1 {
+		t.Fatalf("pooling runtime received %q, want the one request on d3", bodies)
+	}
+}
+
+func TestSelectorlessTokenizeStillRefusesTwoIdlePoolingModels(t *testing.T) {
+	service, runtimes := newRegistryBackedVLLMDecisionService(t, map[string]string{"decider-pool": vllmDecisionThreeConfig, "d3": vllmDecisionThreeConfig})
+
+	recorder := postDecisionRequest(service, tokenizePath, `{"prompt":"hello"}`, nil)
+
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), `"type":"ambiguous_model_selector"`) {
-		t.Fatalf("status=%d body=%s, want ambiguous_model_selector", recorder.Code, recorder.Body.String())
+		t.Fatalf("status=%d body=%s, want the vLLM selectorless rule to stay ambiguous", recorder.Code, recorder.Body.String())
 	}
 	if count := runtimes.requestCount(); count != 0 {
 		t.Fatalf("ambiguous request reached the vLLM runtimes %d times", count)
 	}
 }
 
-func TestVLLMSelectorlessSystemOnePrefersLoadedPoolingDecisionModel(t *testing.T) {
+func TestSelectorlessSystemOnePrefersLoadedPoolingDecisionModel(t *testing.T) {
 	for _, separateEmbeddings := range []bool{false, true} {
 		decisionThree := vllmDecisionThreeConfig
 		if separateEmbeddings {
 			decisionThree = withSeparateEmbeddings(decisionThree)
 		}
-		service, runtimes := newVLLMDecisionService(t, map[string]string{"decider": vllmNextTokenDecisionConfig, "d3": decisionThree})
+		service, runtimes := newRegistryBackedVLLMDecisionService(t, map[string]string{"a-decider": vllmNextTokenDecisionConfig, "d3": decisionThree})
+		poolingRuntime := runtimes.poolingRuntime(separateEmbeddings)
 		if recorder := postDecisionRequest(service, pathSystemOne, `{"model":"d3","questions":{}}`, nil); recorder.Code != http.StatusOK {
 			t.Fatalf("separate=%t loading d3: status=%d body=%s", separateEmbeddings, recorder.Code, recorder.Body.String())
 		}
@@ -253,9 +274,9 @@ func TestVLLMSelectorlessSystemOnePrefersLoadedPoolingDecisionModel(t *testing.T
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("separate=%t: status=%d body=%s, want the loaded pooling decision model", separateEmbeddings, recorder.Code, recorder.Body.String())
 		}
-		bodies := append(runtimes.text.bodies(pathSystemOne), runtimes.embeddings.bodies(pathSystemOne)...)
-		if len(bodies) != 2 || !strings.Contains(bodies[1], `"model":"d3"`) {
-			t.Fatalf("separate=%t: runtimes received %q, want the selectorless request on loaded d3", separateEmbeddings, bodies)
+		bodies := poolingRuntime.bodies(pathSystemOne)
+		if len(bodies) != 2 || !strings.Contains(bodies[1], `"model":"d3"`) || runtimes.requestCount() != 2 {
+			t.Fatalf("separate=%t: pooling runtime received %q, want both requests on loaded d3 there", separateEmbeddings, bodies)
 		}
 	}
 }

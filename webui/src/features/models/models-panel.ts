@@ -3,9 +3,11 @@ import { SafeHTML, emptyHTML, html, setHTML } from "../../lib/safe-html";
 import { benchmarkCompactLabel } from "../insights/benchmarks/benchmark-data";
 import { filterInventoryModels, modelBackends, presentModelCapabilities } from "./model-inventory-data";
 import { linkCountsForModel, routingButtonLabel } from "./routing-links/routing-links-data";
+import { separateRuntimeOffered } from "./separate-runtime/separate-runtime-data";
+import { decisionDefaultStatus, type DecisionDefaultStatus } from "./decision-default-data";
 import { state } from "../../state/app-state";
 import type { Model, NodeInventory, RoutingEndpoint, RoutingLane, Tone } from "../../types";
-import { badge, badgeRow } from "../../ui/badge";
+import { accentClass, badge, badgeRow } from "../../ui/badge";
 import { modelColumns, visibleModelColumns, type ModelColumnKey } from "./model-columns-data";
 import { memoryFitFor } from "./memory-fit/memory-fit-data";
 import { renderMemoryFitBadge } from "./memory-fit/memory-fit-badge-view";
@@ -32,11 +34,12 @@ export function renderModelsPanel(models: Model[], nodes: NodeInventory[]): void
   });
   modelsElements.modelsRowCount.textContent = `${filtered.length} of ${models.length} models`;
   setHTML(modelsElements.modelsScanNotices, inventoryScanNotices(nodes));
+  const decisionDefaults = decisionDefaultStatus(models);
   const columns = visibleModelColumns(state.models.columnChoices, state.models.roomForEveryColumn);
   setHTML(modelsElements.modelColumnsList, columnChoicesMarkup(columns));
   setHTML(modelsElements.modelsTableHead, html`<tr>${columns.map(columnHeader)}</tr>`);
   setHTML(modelsElements.modelsTable, filtered.length > 0
-    ? html`${filtered.map(model => modelRow(model, columns))}`
+    ? html`${filtered.map(model => modelRow(model, columns, decisionDefaults))}`
     : emptyTableRow("No models match the current filters.", columns.length));
 }
 
@@ -56,16 +59,18 @@ function columnChoice(column: typeof modelColumns[number], checked: boolean): Sa
   return labelledToggle({"data-model-column": column.key}, checked, column.label);
 }
 
-function modelRow(model: Model, columns: readonly ModelColumnKey[]): SafeHTML {
-  return html`<tr class="${model.disabled ? "row-disabled" : ""}">${columns.map(column => modelCellElement(model, column))}</tr>`;
+type DecisionDefaults = ReadonlyMap<string, DecisionDefaultStatus>;
+
+function modelRow(model: Model, columns: readonly ModelColumnKey[], decisionDefaults: DecisionDefaults): SafeHTML {
+  return html`<tr class="${model.disabled ? "row-disabled" : ""}">${columns.map(column => modelCellElement(model, column, decisionDefaults))}</tr>`;
 }
 
-function modelCellElement(model: Model, column: ModelColumnKey): SafeHTML {
-  return html`<td class="column-${column}">${modelCell(model, column)}</td>`;
+function modelCellElement(model: Model, column: ModelColumnKey, decisionDefaults: DecisionDefaults): SafeHTML {
+  return html`<td class="column-${column}">${modelCell(model, column, decisionDefaults)}</td>`;
 }
 
 
-function modelCell(model: Model, column: ModelColumnKey): SafeHTML | string {
+function modelCell(model: Model, column: ModelColumnKey, decisionDefaults: DecisionDefaults): SafeHTML | string {
   const enabled = !model.disabled;
   const operationGroup = `model-state-${model.node_id}-${model.local_id}`;
   switch (column) {
@@ -78,7 +83,7 @@ function modelCell(model: Model, column: ModelColumnKey): SafeHTML | string {
     case "backend":
       return model.backend_mode || "";
     case "capabilities":
-      return badgeRow(capabilityBadges(model));
+      return badgeRow(html`${capabilityBadges(model)}${decisionDefaultBadge(decisionDefaults.get(model.public_id))}`);
     case "options":
       return optionSummary(model.options);
     case "benchmark":
@@ -115,10 +120,8 @@ function routingButton(lane: RoutingLane, endpoint: RoutingEndpoint): SafeHTML {
   return html`<button type="button" data-routing-lane="${lane}" data-routing-node="${endpoint.node_id}" data-routing-model="${endpoint.model_id}">${label}</button>`;
 }
 
-// Only kobold and llama configs can run in a separate process; vLLM rows leave the
-// cell empty rather than offer a control that would do nothing.
 function separateCell(model: Model, operationGroup: string): SafeHTML {
-  if (!model.node_id || model.backend_mode === "vllm") {
+  if (!separateRuntimeOffered(model)) {
     return emptyHTML;
   }
   return html`<button type="button" data-operation-group="${operationGroup}" data-separate-node="${model.node_id}" data-separate-id="${model.local_id}">Separate</button>`;
@@ -154,4 +157,14 @@ function capabilityBadges(model: Model): SafeHTML {
     return mutedText("none");
   }
   return html`${values.map(value => badge(value, value === "multimodal" ? "neutral" : laneAccent(value)))}`;
+}
+
+function decisionDefaultBadge(status: DecisionDefaultStatus | undefined): SafeHTML {
+  if (status === "default") {
+    return badge("decision default", "success");
+  }
+  if (status === "ignored") {
+    return html`<span class="badge ${accentClass("warning")}" title="Another config is the decision default">decision default ignored</span>`;
+  }
+  return emptyHTML;
 }

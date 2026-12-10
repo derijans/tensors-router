@@ -66,6 +66,7 @@ Text fields cover:
 - model metadata and tensor overrides
 - reasoning effort (llama.cpp only)
 - decision model type (`decision_type`, llama.cpp and vLLM): `auto` (the default) reads `<general.architecture>.decision.type` from the GGUF, or the snapshot architecture for vLLM, `none` turns decision support off, and the 17 upstream types (`openjev`, `lev`, `kev`, `nimble`, `laya`, `clef`, `pplx-decider`, `vllm-decision2`, `vllm-d3`, `lfm2-d1`, `lfm2-d1-omni`, `granite-switch`, `h2o-lightning`, `openbmb-minicpm-ocr-jev`, `lfm3-d1`, `lfm3-d1-omni`, `cloudflare-clef-omni`) force one on llama.cpp, and the vLLM ids (`next-token`, `liquid`, `diffusion-canvas`, `joint-schema`, `clef-flash`, `d3`) force one on vLLM; a value outside the group backend's list fails validation with `unknown_decision_type`
+- default decision model (`router_decision_default`, **Default Decision Model**, llama.cpp and vLLM): `true` makes this config the one that `POST /v1/systemone` without `model` uses; omitted values default to `false`. The router reads it and never passes it to the backend. The cook warns with `decision_default_without_decision_model` when the group has no decision model, and the WebUI model list shows which marked config wins when several are marked
 
 KoboldCpp has no decision API. The cook rejects a KoboldCpp group whose text model is a decision model that does not generate text (`kobold_decision_model_unsupported`); cook it with `backend_mode: llama_sdcpp` instead. `granite-switch` models still cook for KoboldCpp as plain chat models.
 
@@ -87,7 +88,8 @@ These fields cover:
 - video input frame rate and timestamp interval; the router supplies its own ffmpeg directory to llama-server
 - embedding model paths and context size
 - embedding GPU placement
-- `run_embed_separate` for an on-demand, independently managed embedding process; omitted values default to `false`
+- `router_run_separate` (**Run Separately**) for resident, independently managed processes: the embedding component on KoboldCpp and llama.cpp, the whole config for a llama.cpp decision model, and the pooling runtime for a vLLM `runner: pooling` model; omitted values default to `false`. The cook warns with `run_separate_has_no_effect` when a KoboldCpp or llama.cpp config has neither an embedding model nor a decision model, and with `run_separate_decision_ignored_on_kobold` for a KoboldCpp decision model. See [Separate runtimes](Backends#separate-runtimes)
+- `run_embed_separate`, the legacy name of `router_run_separate`, still works and is marked legacy. The cook warns with `run_embed_separate_deprecated`, and saving the config writes `router_run_separate` in its place. The rewrite changes the config hash, so save every replica of the config on every node; replicas whose hashes differ get a numeric suffix on their public ID (see [Model identity](Cluster-Routing#model-identity))
 - pooling behavior
 
 The selected model files must be present on the node that will run the generated configuration.

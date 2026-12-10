@@ -146,7 +146,7 @@ func (service *Service) runtimesReplacedBy(target memoryFitTarget) []*backendRun
 		return runtimes
 	}
 	for _, runtime := range policyRuntimes {
-		if !service.separatePoolOwns(runtime) {
+		if !service.runtimeRunsSeparate(runtime) {
 			runtimes = append(runtimes, runtime)
 		}
 	}

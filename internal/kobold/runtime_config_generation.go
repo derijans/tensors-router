@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"tensors-router/internal/catalog"
 )
 
-var primaryOnlyEmbeddingKeys = []string{"embeddingsmodel", "embeddingsmaxctx", "embeddingsgpu", "run_embed_separate"}
+var primaryOnlyEmbeddingKeys = []string{"embeddingsmodel", "embeddingsmaxctx", "embeddingsgpu", catalog.RunSeparateKey, catalog.LegacyRunEmbedSeparateKey}
 
 var generationDefaultsKeys = []string{catalog.GenerationDefaultsKey, catalog.GenerationDefaultsOverwriteKey}
 
@@ -35,11 +36,11 @@ func (manager *Manager) runtimeConfig(filename string) (string, string, catalog.
 	if err := rejectKoboldUnsupportedFields(filename, content); err != nil {
 		return "", "", catalog.RuntimeConfig{}, err
 	}
-	if !metadata.RunEmbedSeparate && manager.role == embeddingsRole {
-		return "", "", catalog.RuntimeConfig{}, fmt.Errorf("config %q does not enable run_embed_separate", filename)
+	if !metadata.RunsSeparate() && manager.role == embeddingsRole {
+		return "", "", catalog.RuntimeConfig{}, fmt.Errorf("config %q does not enable %s", filename, catalog.RunSeparateKey)
 	}
 	stripGenerationDefaults := manager.leavesGenerationDefaultsToRouter(content)
-	if !metadata.RunEmbedSeparate && !stripGenerationDefaults {
+	if !metadata.RunsSeparate() && !stripGenerationDefaults {
 		return filename, "", metadata, nil
 	}
 	generatedContent, err := manager.roleRuntimeContent(content, metadata, stripGenerationDefaults)
@@ -93,7 +94,7 @@ func (manager *Manager) roleRuntimeContent(content []byte, metadata catalog.Runt
 		values = embeddingRuntimeValues(values, metadata.EmbeddingsGPU)
 		return json.Marshal(values)
 	}
-	if metadata.RunEmbedSeparate {
+	if metadata.RunsSeparate() {
 		deleteKeys(values, primaryOnlyEmbeddingKeys)
 	}
 	if stripGenerationDefaults {
@@ -103,8 +104,10 @@ func (manager *Manager) roleRuntimeContent(content []byte, metadata catalog.Runt
 }
 
 func deleteKeys(values map[string]json.RawMessage, keys []string) {
-	for _, key := range keys {
-		delete(values, key)
+	for valueKey := range values {
+		if slices.ContainsFunc(keys, func(key string) bool { return strings.EqualFold(valueKey, key) }) {
+			delete(values, valueKey)
+		}
 	}
 }
 

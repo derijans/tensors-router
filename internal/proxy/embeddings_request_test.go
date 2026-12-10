@@ -629,5 +629,5 @@ func newSeparateEmbeddingTestService(t *testing.T, gpu bool) (*Service, *fakeBac
 }
 
 func staticSeparateBackend(backend Backend) separateBackendFactory {
-	return func(string, string) (Backend, error) { return backend, nil }
+	return func(string, SeparatePoolLane) (Backend, error) { return backend, nil }
 }

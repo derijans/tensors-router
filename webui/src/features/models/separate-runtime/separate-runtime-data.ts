@@ -1,4 +1,14 @@
-import type { SeparateRuntimeCandidates, SeparateRuntimeSettings } from "../../../types";
+import { modelHasCapability, type ModelCapability } from "../../../domain/model-capabilities";
+import type { Model, SeparateRuntimeCandidates, SeparateRuntimeSettings } from "../../../types";
+
+const llamaUnpooledCapabilities: ModelCapability[] = ["image", "voice", "music"];
+
+export function separateRuntimeOffered(model: Model): boolean {
+  if (!model.node_id || model.backend_mode === "vllm") {
+    return false;
+  }
+  return model.backend_mode !== "llama_sdcpp" || !llamaUnpooledCapabilities.some(capability => modelHasCapability(model, capability));
+}
 
 export type TriggerKind = "lane" | "family" | "config" | "special";
 

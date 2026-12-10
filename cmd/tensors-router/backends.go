@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 
 	"tensors-router/internal/config"
@@ -59,31 +60,43 @@ func createBackends(cfg config.Config, mcpReconciler *mcp.Reconciler, videoFFmpe
 	return families, shutdownBackends, nil
 }
 
-func koboldSeparateBackend(cfg config.Config) func(string, string) (proxy.Backend, error) {
-	return func(name string, lane string) (proxy.Backend, error) {
+func koboldSeparateBackend(cfg config.Config) func(string, proxy.SeparatePoolLane) (proxy.Backend, error) {
+	return func(name string, lane proxy.SeparatePoolLane) (proxy.Backend, error) {
 		processConfig := koboldProcessConfig(cfg)
 		processConfig.BackendURL = "http://127.0.0.1:0"
 		processConfig.DataDir = filepath.Join(cfg.Kobold.DataDir, "separate", name)
 		processConfig.MCP = nil
-		if lane == "embeddings" {
+		switch lane {
+		case proxy.SeparatePoolEmbeddingsComponent:
 			return kobold.NewEmbeddingsManager(processConfig)
+		case proxy.SeparatePoolWholeConfig:
+			return kobold.NewManager(processConfig)
+		default:
+			return nil, unsupportedSeparateLane(lane, proxy.BackendModeKobold)
 		}
-		return kobold.NewManager(processConfig)
 	}
 }
 
-func llamaSeparateBackend(cfg config.Config, videoFFmpegDir string) func(string, string) (proxy.Backend, error) {
-	return func(name string, lane string) (proxy.Backend, error) {
+func llamaSeparateBackend(cfg config.Config, videoFFmpegDir string) func(string, proxy.SeparatePoolLane) (proxy.Backend, error) {
+	return func(name string, lane proxy.SeparatePoolLane) (proxy.Backend, error) {
 		processConfig := llamaProcessConfig(cfg)
 		processConfig.VideoFFmpegDir = videoFFmpegDir
 		processConfig.BackendURL = "http://127.0.0.1:0"
 		processConfig.DataDir = filepath.Join(cfg.Llama.DataDir, "separate", name)
 		processConfig.MCP = nil
-		if lane == "embeddings" {
+		switch lane {
+		case proxy.SeparatePoolEmbeddingsComponent:
 			return native.NewLlamaEmbeddingsManager(processConfig)
+		case proxy.SeparatePoolWholeConfig:
+			return native.NewLlamaManager(processConfig)
+		default:
+			return nil, unsupportedSeparateLane(lane, proxy.BackendModeLlamaSDCPP)
 		}
-		return native.NewLlamaManager(processConfig)
 	}
+}
+
+func unsupportedSeparateLane(lane proxy.SeparatePoolLane, mode string) error {
+	return fmt.Errorf("separate runtime lane %q is not supported by %s", lane, mode)
 }
 
 func koboldProcessConfig(cfg config.Config, reconciler ...*mcp.Reconciler) kobold.ProcessConfig {

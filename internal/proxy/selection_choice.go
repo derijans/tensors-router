@@ -10,23 +10,22 @@ import (
 )
 
 type selectionCandidate struct {
-	publicID string
-	loaded   bool
+	publicID        string
+	loaded          bool
+	decisionDefault bool
 }
 
-func clusterSelectionCandidates(models []cluster.Model, eligible func(cluster.Model) bool) map[string]selectionCandidate {
+func clusterSelectionCandidates(models []cluster.Model, eligible func(cluster.Model) bool, loaded func(cluster.Model) bool) map[string]selectionCandidate {
 	candidates := make(map[string]selectionCandidate)
 	for _, model := range models {
 		if model.Disabled || !model.Available || !eligible(model) {
 			continue
 		}
-		identity := firstNonEmpty(model.ConfigHash, model.Filename+"\x00"+model.LocalID)
-		candidate := candidates[identity]
-		if candidate.publicID == "" || model.PublicID == model.LocalID {
-			candidate.publicID = model.PublicID
-		}
-		candidate.loaded = candidate.loaded || model.Loaded
-		candidates[identity] = candidate
+		candidate := candidates[model.PublicID]
+		candidate.publicID = model.PublicID
+		candidate.loaded = candidate.loaded || loaded(model)
+		candidate.decisionDefault = candidate.decisionDefault || model.DecisionDefault
+		candidates[model.PublicID] = candidate
 	}
 	return candidates
 }
@@ -54,19 +53,6 @@ func chooseSelectorlessModel(candidates map[string]selectionCandidate, path stri
 	return "", transportRouteError{http.StatusServiceUnavailable, "backend_unavailable", fmt.Sprintf("%s has no compatible %s model", path, family)}
 }
 
-func (service *Service) settledRuntimeFilename(mode string, readiness backendReadiness) string {
-	runtime, err := service.runtimeForBackendMode(mode, readiness)
-	if err != nil || runtime == nil {
-		return ""
-	}
-	runtime.state.mu.Lock()
-	defer runtime.state.mu.Unlock()
-	if runtime.state.switching {
-		return ""
-	}
-	return runtime.state.filename
-}
-
 func (service *Service) automaticModelSelector(r *http.Request) (string, bool, error) {
 	var selected string
 	var err error
@@ -74,7 +60,7 @@ func (service *Service) automaticModelSelector(r *http.Request) (string, bool, e
 	case selectorlessVLLMPath(r.URL.Path):
 		selected, err = service.selectSelectorlessVLLMModel(r.URL.Path)
 	case selectorlessDecisionPath(r.URL.Path):
-		selected, err = service.selectSelectorlessDecisionModel(r.Context(), r.URL.Path)
+		selected, err = service.selectSelectorlessDecisionModel(r.URL.Path)
 	default:
 		return "", false, nil
 	}

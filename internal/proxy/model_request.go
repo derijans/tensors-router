@@ -234,7 +234,7 @@ func (service *Service) selectRequestModel(w http.ResponseWriter, r *http.Reques
 		}
 		return requestModelSelection{modelID: modelID, hasModel: true}, true
 	case selectorlessDecisionPath(r.URL.Path):
-		modelID, err := service.selectSelectorlessDecisionModel(r.Context(), r.URL.Path)
+		modelID, err := service.selectSelectorlessDecisionModel(r.URL.Path)
 		if err != nil {
 			writeTransportRouteError(w, err)
 			return requestModelSelection{}, false

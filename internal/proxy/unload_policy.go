@@ -29,7 +29,7 @@ func (service *Service) enforceUnloadPolicy(ctx context.Context, mode string, fi
 	different := make([]*backendRuntime, 0, len(runtimes))
 	profile := service.chatTemplateProfileForConfig(filename)
 	for _, runtime := range uniqueRuntimeList(runtimes) {
-		if service.separatePoolOwns(runtime) {
+		if service.runtimeRunsSeparate(runtime) {
 			continue
 		}
 		if currentRuntimeConfigFilename(runtime) == "" || activeRuntimeSupportsConfig(runtime, filename, profile) {
@@ -40,8 +40,18 @@ func (service *Service) enforceUnloadPolicy(ctx context.Context, mode string, fi
 	return service.unloadRuntimes(ctx, different)
 }
 
-// separatePoolOwns is checked to skip pool runtimes here: they answer only to
-// their own triggers, never another config's unload policy.
+func (service *Service) runtimeRunsSeparate(runtime *backendRuntime) bool {
+	return service.separatePoolOwns(runtime) || service.isVLLMPoolingRuntime(runtime)
+}
+
+func (service *Service) isVLLMPoolingRuntime(runtime *backendRuntime) bool {
+	family := service.backendFamilies[BackendModeVLLM]
+	if family == nil || runtime == nil {
+		return false
+	}
+	return runtime == family.embeddingsRuntime && runtime != family.textRuntime
+}
+
 func (service *Service) separatePoolOwns(runtime *backendRuntime) bool {
 	if service.separatePool == nil || runtime == nil {
 		return false

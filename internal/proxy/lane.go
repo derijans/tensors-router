@@ -521,7 +521,7 @@ func (service *Service) readinessForConfig(filename string, readiness backendRea
 	if err != nil {
 		return readiness, err
 	}
-	return embeddingsReadiness(metadata.RunEmbedSeparate), nil
+	return embeddingsReadiness(metadata.RunsSeparate()), nil
 }
 
 func (service *Service) catalogConfigSeparatesEmbeddings(filename string) (bool, bool, error) {

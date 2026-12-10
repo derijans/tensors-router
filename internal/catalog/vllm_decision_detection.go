@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,8 @@ import (
 )
 
 const vllmArchitectureCacheSize = 64
+
+var errVLLMGenerationDecisionRunsSeparate = errors.New("router_run_separate is not supported for vLLM decision models on the generation runner; only pooling-runner decision models run separately")
 
 type vllmArchitectureCache = stampedFileCache[string]
 
@@ -30,6 +33,9 @@ func (catalog *Catalog) applyVLLMDecisionCapability(model *Model, metadata confi
 		return
 	}
 	model.Capabilities.Decisions = vllmDecisionCapability(decisionType, model.VLLMTask, metadata.VLLM.ServeArgs)
+	if metadata.RunsSeparate() && model.Capabilities.Decisions != nil && vllm.ClassifyTask(model.VLLMTask) == vllm.TaskFamilyGeneration {
+		markDecisionTypeFailure(model, errVLLMGenerationDecisionRunsSeparate)
+	}
 }
 
 func vllmSnapshotPath(configPath string, snapshot string) string {

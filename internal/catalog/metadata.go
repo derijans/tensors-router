@@ -173,6 +173,7 @@ type RuntimeConfig struct {
 	EmbeddingsMaxCtx          int                    `json:"embeddingsmaxctx"`
 	EmbeddingsGPU             bool                   `json:"embeddingsgpu"`
 	RunEmbedSeparate          bool                   `json:"run_embed_separate"`
+	RouterRunSeparate         bool                   `json:"router_run_separate"`
 	MMProj                    any                    `json:"mmproj"`
 	MMProjCPU                 bool                   `json:"mmprojcpu"`
 	MMProjAuto                *bool                  `json:"mmproj_auto"`
@@ -333,7 +334,7 @@ func (metadata RuntimeConfig) TextModelPath() string {
 	if strings.TrimSpace(metadata.TTSModel) != "" {
 		return strings.TrimSpace(metadata.TTSModel)
 	}
-	if metadata.RunEmbedSeparate {
+	if metadata.RunsSeparate() {
 		return ""
 	}
 	return strings.TrimSpace(metadata.EmbeddingsModel)
@@ -346,7 +347,7 @@ func (metadata RuntimeConfig) ExplicitTextModelPath() string {
 	if value := firstStringValue(metadata.Model); value != "" {
 		return value
 	}
-	if metadata.RunEmbedSeparate {
+	if metadata.RunsSeparate() {
 		return ""
 	}
 	return strings.TrimSpace(metadata.EmbeddingsModel)
@@ -419,7 +420,7 @@ func capabilitiesFromMetadata(metadata configMetadata, hasLLM bool, hasImage boo
 			Model:    strings.TrimSpace(metadata.EmbeddingsModel),
 			MaxCtx:   metadata.EmbeddingsMaxCtx,
 			GPU:      metadata.EmbeddingsGPU,
-			Separate: metadata.RunEmbedSeparate,
+			Separate: metadata.RunsSeparate(),
 		}
 	}
 	if hasMultimodal {

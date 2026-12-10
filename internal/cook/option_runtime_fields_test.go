@@ -156,6 +156,7 @@ var optionsNotDecodedByRouterReasons = map[string]string{
 	"sdconfig":               "koboldcpp image option",
 
 	"router_idle_unload_seconds": "router-only key, read from the raw catalog options by internal/idleunload",
+	"router_decision_default":    "router-only key, read from the raw catalog options by catalog.applyDecisionDefault",
 }
 
 func TestOptionValueTypesMatchRuntimeConfigFields(t *testing.T) {

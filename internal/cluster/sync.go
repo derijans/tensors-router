@@ -18,6 +18,7 @@ type SyncConfig struct {
 	HealthInterval  time.Duration
 	SyncConcurrency int
 	AcceptNodeURL   func(string) error
+	LocalSnapshot   func(context.Context) Snapshot
 }
 
 type slaveSyncResult struct {
@@ -37,7 +38,7 @@ func RegisterInitial(ctx context.Context, config SyncConfig, registry *Registry,
 	if config.Role != RoleSlave {
 		return nil
 	}
-	response, err := client.Register(ctx, config.MasterURL, registry.Snapshot())
+	response, err := client.Register(ctx, config.MasterURL, localSnapshot(ctx, config, registry))
 	if err == nil {
 		return checkMasterCompatibility(response, config.MasterURL, logger)
 	}
@@ -46,6 +47,13 @@ func RegisterInitial(ctx context.Context, config SyncConfig, registry *Registry,
 	}
 	logSyncError(logger, "cluster initial master registration failed url=%s error=%v", config.MasterURL, err)
 	return nil
+}
+
+func localSnapshot(ctx context.Context, config SyncConfig, registry *Registry) Snapshot {
+	if config.LocalSnapshot != nil {
+		return config.LocalSnapshot(ctx)
+	}
+	return registry.Snapshot()
 }
 
 func checkMasterCompatibility(response RegisterResponse, masterURL string, logger *log.Logger) error {
@@ -89,7 +97,7 @@ func registerLoop(ctx context.Context, config SyncConfig, registry *Registry, cl
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			response, err := client.Register(ctx, config.MasterURL, registry.Snapshot())
+			response, err := client.Register(ctx, config.MasterURL, localSnapshot(ctx, config, registry))
 			if err == nil {
 				if compatErr := checkMasterCompatibility(response, config.MasterURL, logger); compatErr != nil {
 					select {

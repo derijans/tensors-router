@@ -88,25 +88,12 @@ func (service *Service) handleRouterModels(w http.ResponseWriter, _ *http.Reques
 }
 
 func (service *Service) handleNodeModels(w http.ResponseWriter, r *http.Request) {
-	if service.registry != nil {
-		snapshot := service.registry.Snapshot()
-		snapshot.Models = service.benchmarks.decorate(service.modelsWithRuntimeState(r.Context(), snapshot.Models))
-		openai.WriteJSON(w, http.StatusOK, snapshot)
-		return
-	}
-
-	models, err := service.catalog.List()
+	snapshot, err := service.NodeSnapshot(r.Context())
 	if err != nil {
 		service.writeClientError(w, http.StatusInternalServerError, "catalog_error", err)
 		return
 	}
-	openai.WriteJSON(w, http.StatusOK, cluster.Snapshot{
-		NodeID:                 "local",
-		Models:                 service.benchmarks.decorate(cluster.LocalModelsWithBackendMode(models, "local", "", cluster.SourceLocal, service.backendMode)),
-		ProtocolVersion:        cluster.ProtocolVersion,
-		MinimumProtocolVersion: cluster.MinimumProtocolVersion,
-		BuildVersion:           buildinfo.Current().Version,
-	})
+	openai.WriteJSON(w, http.StatusOK, snapshot)
 }
 
 func (service *Service) handleNodeRegister(w http.ResponseWriter, r *http.Request) {

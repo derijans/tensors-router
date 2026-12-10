@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -57,10 +58,18 @@ func (service *Service) handleNodeSeparateRuntimes(w http.ResponseWriter, r *htt
 	}
 	response, err := service.applyLocalSeparateRuntime(r.Context(), localID, settings)
 	if err != nil {
-		openai.WriteError(w, http.StatusBadGateway, "separate_runtime_error", err.Error())
+		writeLocalSeparateRuntimeError(w, err)
 		return
 	}
 	openai.WriteJSON(w, http.StatusOK, response)
+}
+
+func writeLocalSeparateRuntimeError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errSeparateRuntimeUnsupportedLane) {
+		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
+	openai.WriteError(w, http.StatusBadGateway, "separate_runtime_error", err.Error())
 }
 
 func (service *Service) writeSeparateRuntime(w http.ResponseWriter, r *http.Request, nodeID string, localID string, settings *siteapi.SeparateRuntimeSettings) {
@@ -73,7 +82,7 @@ func (service *Service) writeSeparateRuntime(w http.ResponseWriter, r *http.Requ
 	if nodeID == "" || nodeID == service.nodeID {
 		response, err := service.applyLocalSeparateRuntime(r.Context(), localID, settings)
 		if err != nil {
-			openai.WriteError(w, http.StatusBadGateway, "separate_runtime_error", err.Error())
+			writeLocalSeparateRuntimeError(w, err)
 			return
 		}
 		openai.WriteJSON(w, http.StatusOK, response)
@@ -121,6 +130,9 @@ func (service *Service) applyLocalSeparateRuntime(ctx context.Context, localID s
 		if err != nil {
 			return siteapi.SeparateRuntimeResponse{}, err
 		}
+		if err := service.rejectUnpooledSeparateOverride(model, settings.RunSeparate); err != nil {
+			return siteapi.SeparateRuntimeResponse{}, err
+		}
 		if err := service.modelStateStore.SetSeparateRuntime(ctx, model.ID, modelstate.SeparateRuntimeSettings{
 			RunSeparate:    settings.RunSeparate,
 			UnloadTriggers: []string(resolved),
@@ -158,7 +170,7 @@ func (service *Service) inheritedSeparateRuntime(model catalog.Model) siteapi.Se
 	if err != nil {
 		return settings
 	}
-	settings.RunSeparate = metadata.RunEmbedSeparate
+	settings.RunSeparate = metadata.RunsSeparate()
 	if resolved, err := unloadpolicy.ResolveSelection(metadata.RouterUnloadPolicy); err == nil {
 		settings.Triggers = []string(resolved)
 	}

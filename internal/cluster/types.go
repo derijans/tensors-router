@@ -101,6 +101,7 @@ type Model struct {
 	Disabled         bool                            `json:"disabled,omitempty"`
 	ServedNames      []string                        `json:"served_names,omitempty"`
 	VLLMTask         string                          `json:"vllm_task,omitempty"`
+	DecisionDefault  bool                            `json:"decision_default,omitempty"`
 }
 
 type Snapshot struct {
@@ -233,6 +234,7 @@ func localModelRecord(model catalog.Model, backendMode string, location localMod
 		AssetFailure:     model.AssetFailure,
 		ServedNames:      append([]string{}, model.ServedNames...),
 		VLLMTask:         model.VLLMTask,
+		DecisionDefault:  model.DecisionDefault,
 	}
 }
 

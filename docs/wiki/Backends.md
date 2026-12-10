@@ -14,12 +14,29 @@ Configs that run separately (see [Separate runtimes](#separate-runtimes)) are th
 
 ## Separate runtimes
 
-Any kobold or `llama_sdcpp` config can be marked **Separate** in the WebUI (per node, stored in the model-state database; `.kcpps` files are not rewritten). A config marked separate, or a legacy embeddings config with `run_embed_separate: true`, runs in its own backend process from a pooled set, with its own model gate. Another config's load, switch, or unload on the shared runtime never touches it.
+A config runs separately when its `.kcpps` sets `router_run_separate: true`, or when it is marked **Separate** in the WebUI. A separately running part of a config gets its own resident backend process from a pooled set, with its own model gate. It stays loaded across other configs' loads and switches unless its own `router_unload_policy` names them.
 
-- The pool is capped by `limits.separate_runtimes` (default 5). When it is full, the least-recently-used entry is unloaded and its port returned to the allocator, including an entry whose triggers say "do not unload".
+What `router_run_separate: true` moves into its own process depends on the capability:
+
+| Capability | Backend | What runs separately |
+|---|---|---|
+| Embeddings | kobold, `llama_sdcpp` | The `embeddingsmodel` component, in its own embeddings process. Text and other requests of the config stay on the shared runtime. |
+| Decision | `llama_sdcpp` | The whole config, in one resident `llama-server`. `granite-switch` chat requests go to the same process. |
+| Embeddings or decision | `vllm`, `runner: pooling` | The model stays on the vLLM pooling runtime instead of sharing the generation runtime. See [vLLM companion backend](#vllm-companion-backend). |
+| Decision | `vllm`, generation runner | Not supported. The model list marks the config as failed. |
+| Decision | kobold | Ignored. KoboldCpp has no decision API. The cook shows a warning. |
+
+The legacy key `run_embed_separate: true` is an exact alias of `router_run_separate: true`. A legacy decision config with that key therefore also gets a resident decision process.
+
+The WebUI **Separate** setting is stored per node in the model-state database; `.kcpps` files are not rewritten. When present, it replaces the file's value on that node. It is one switch for the whole config: every lane of the config that can be pooled runs separately, not only embeddings and decisions. On `llama_sdcpp`, image, voice and music configs are never pooled: the router refuses the setting for them, and the WebUI hides the button.
+
+- The pool holds one entry per config and process kind. A config with a separate embeddings component and a resident decision process has two entries.
+- The pool is capped by `limits.separate_runtimes` (default 5). When it is full, the least-recently-used entry that is not being started or loaded is unloaded and its port returned to the allocator, including an entry whose triggers say "do not unload".
 - Each separate config carries its own `router_unload_policy` trigger set, which decides which loads elsewhere evict it. `none` means no trigger evicts it (it can still be evicted by pool pressure). Pool runtimes are never evicted by another config's `router_unload_policy`.
-- Placement (CPU vs GPU) stays whatever the `.kcpps` says; the toggle only decides process isolation.
-- Each entry appears in the Nodes tab as a `<mode>-separate-<id>` runtime and is individually unloadable.
+- A resident entry is unloaded only by its own unload triggers, the pool cap, [idle unload](Model-Configs-and-Routing#idle-unload), an explicit unload, or router shutdown. Shared-runtime loads, config switches and backend-family switches leave it loaded.
+- Placement (CPU vs GPU) stays whatever the `.kcpps` says; the setting only decides process isolation.
+- Each entry appears in the Nodes tab as a `<mode>-separate-<kind>-<id>-<hash>` runtime and is individually unloadable. `<kind>` is `embeddings_component` or `whole_config`.
+- Every separate `llama-server` or KoboldCpp process has its own CUDA context, which costs VRAM even for a small model. Place small decision and embedding models on the CPU when GPU memory is tight.
 
 `kobold.embeddings_backend_url` and `llama.embeddings_backend_url` are deprecated: an embeddings config now joins this pool on a router-allocated port. A pinned value still loads but logs a deprecation warning.
 
@@ -41,7 +58,7 @@ The router removes the backend's router-mode argument because model selection is
 - [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) `sd-server` for image and video routes
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) `whisper-server` for transcription and translation
 
-For `llama_sdcpp`, `run_embed_separate: true` (or the WebUI Separate toggle) sends embedding requests to an on-demand `llama-server` from the [separate-runtime pool](#separate-runtimes) on a router-allocated port. CPU configurations force `--device none` and zero GPU layers; GPU configurations fully offload the embedding model and inherit configured device placement.
+For `llama_sdcpp`, `router_run_separate: true` (or the WebUI Separate toggle) sends embedding requests to an on-demand `llama-server` from the [separate-runtime pool](#separate-runtimes) on a router-allocated port. A decision config with the field runs whole in its own resident `llama-server` from the same pool. For the embeddings process, CPU configurations force `--device none` and zero GPU layers; GPU configurations fully offload the embedding model and inherit configured device placement.
 
 All processes start lazily and drain independently. Transcription uses the Whisper runtime. Text-to-speech runs in the `llama-server` text runtime (llama.cpp `b12238` or newer): a config with `ttsmodel` (the speech model, such as Qwen3-TTS) and `ttswavtokenizer` (its codec mmproj) loads as `--model ttsmodel --mmproj ttswavtokenizer`, and `POST /v1/audio/speech` is forwarded to it. Loading a speech config replaces the loaded text model like any other text config switch. llama-server needs the llama.cpp conversions of the speech model and its mmproj (for example `ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF`); KoboldCpp's Qwen3-TTS files use a different layout and fail with `unknown model architecture: 'qwen3-tts'`. A speech config cannot also carry a text model or a vision `mmproj`. `talkermodel` and `code2wavmodel` stay rejected, because llama.cpp removed `--model-talker` and `--model-vocoder`.
 
@@ -56,6 +73,8 @@ The selected binaries must expose the endpoints requested by clients. `sd-server
 ## vLLM companion backend
 
 `vllm` mode uses three lazy runtimes for generation, pooling, and speech. A separate resident `tensor-router-vllm` companion manages signed runtime initialization, isolated Python environments, vLLM processes, health, logs, restart, and unload. Python and vLLM never enter the router executable or Go dependency graph.
+
+Only a `runner: pooling` config with `router_run_separate: true` uses the pooling runtime; other pooling configs share the generation runtime. Each node has one pooling runtime, so loading another such config replaces the one loaded there. Another config's `router_unload_policy` never unloads the pooling runtime, and the memory-fit estimate does not count it as freed. Its own idle unload, an explicit unload of the `embeddings` target, and shutdown still unload it.
 
 Initialization occurs only after an explicit administrator action. Model loading remains offline and cannot install packages or download snapshots. See [vLLM](vLLM) for supported platforms, profiles, `.kcpps` fields, endpoint boundaries, and release gates.
 

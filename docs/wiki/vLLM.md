@@ -138,6 +138,8 @@ Set `backend_mode` and a `vllm` section in the `.kcpps` file:
 
 `runner` selects the lazy generation, pooling, or speech runtime. It accepts `generate`, `pooling` and `transcription`, or is left empty. `transcription` keeps the model on the voice lane and launches the upstream generate runner (`--runner generate`), because vLLM has no transcription runner.
 
+Each node has one pooling runtime. Only a `runner: pooling` config with `router_run_separate: true` (or the legacy `run_embed_separate: true`) loads into it; other pooling configs share the generation runtime. Loading another such config replaces the one in the pooling runtime. Another config's `router_unload_policy` never unloads the pooling runtime, and memory-fit planning does not count it as freed. Its own idle unload, an explicit unload of the `embeddings` target, and shutdown still unload it. See [Separate runtimes](Backends#separate-runtimes).
+
 `task` refines the lane. Generation tasks are `generate`, `generation`, `text`, `chat`, `multimodal` and `generative_scoring`. Pooling tasks are `embed`, `embedding`, `embeddings`, `classify`, `classification`, `score`, `scoring`, `reward`, `rerank`, `pooling`, `token_embed` and `token_classify`. Speech tasks are `speech`, `transcription`, `translation` and `realtime`. Use `token_embed` and `token_classify` with `runner: pooling`. A `token_embed` model serves token embeddings on `/v1/embeddings` only, not on `/v2/embed`, and needs vLLM 0.33.0. Every pooling task is served on `/pooling`.
 
 The settings map to `vllm serve` options. `enable_chunked_prefill` emits `--enable-chunked-prefill` or `--no-enable-chunked-prefill`. `enable_extensible_kv_cache` emits `--enable-extensible-kv-cache` or `--no-enable-extensible-kv-cache` and needs vLLM 0.34.0; older releases exit on the unknown flag. When a boolean setting is left out, the router emits nothing and vLLM keeps its default. From 0.34.0 an unset `gpu_memory_utilization` means 1.0 with the extensible KV cache, sized from the memory free after warmup. When an image or voice lane shares the GPU and loads after the vLLM runtime, set `gpu_memory_utilization` or `enable_extensible_kv_cache: false`.
@@ -166,6 +168,8 @@ The router detects a vLLM decision model from its snapshot. It reads `architectu
 | `ClefOmniForJointSchema` | `joint-schema` | `pooling`, `task: token_classify` | no |
 | `ClefFlashForJointSchema` | `clef-flash` | `pooling`, `task: token_classify` | no |
 | Decision 3.0 (`decision_config.json`) | `d3` | `pooling` | no |
+
+A pooling-runner decision model with `router_run_separate: true` runs in the pooling runtime and stays loaded there. A generation-runner decision model with `router_run_separate: true` (or `run_embed_separate: true`) is marked as failed in the model list: `router_run_separate is not supported for vLLM decision models on the generation runner; only pooling-runner decision models run separately`.
 
 `next-token` needs log probabilities. When `serve_args` set `--logprobs-mode raw_logits` or `processed_logits`, the model is not a decision model. Gemma 4, Clef-Flash and Decision 3.0 readouts need vLLM 0.33.0.
 

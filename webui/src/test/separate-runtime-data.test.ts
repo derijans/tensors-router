@@ -5,10 +5,12 @@ import {
   groupTriggersByKind,
   separateButtonLabel,
   selectedTriggerKeys,
+  separateRuntimeOffered,
   triggerKind,
   triggersFromSelection
 } from "../features/models/separate-runtime/separate-runtime-data";
-import type { SeparateRuntimeCandidates, SeparateRuntimeSettings } from "../types";
+import type { Model, SeparateRuntimeCandidates, SeparateRuntimeSettings } from "../types";
+import { testModel } from "./factories";
 
 const candidates: SeparateRuntimeCandidates = {
   lanes: ["text", "image", "embeddings", "voice", "music"],
@@ -79,5 +81,34 @@ describe("separateButtonLabel", () => {
     expect(separateButtonLabel(true, settings({triggers: ["none"]}))).toBe("Separate · on");
     expect(separateButtonLabel(true, settings({triggers: ["text"]}))).toBe("Separate · on · 1 trigger");
     expect(separateButtonLabel(true, settings({triggers: ["text", "family:kobold"]}))).toBe("Separate · on · 2 triggers");
+  });
+});
+
+function laneModel(backendMode: string, lanes: Partial<Model>): Model {
+  return {...testModel("row"), backend_mode: backendMode, has_llm: false, ...lanes};
+}
+
+describe("separateRuntimeOffered", () => {
+  it("hides llama_sdcpp image, voice and music rows that the router never pools", () => {
+    expect(separateRuntimeOffered(laneModel("llama_sdcpp", {has_image: true}))).toBe(false);
+    expect(separateRuntimeOffered(laneModel("llama_sdcpp", {has_voice: true}))).toBe(false);
+    expect(separateRuntimeOffered(laneModel("llama_sdcpp", {has_music: true}))).toBe(false);
+    expect(separateRuntimeOffered(laneModel("llama_sdcpp", {has_llm: true, has_image: true}))).toBe(false);
+  });
+
+  it("offers llama_sdcpp text and embeddings rows", () => {
+    expect(separateRuntimeOffered(laneModel("llama_sdcpp", {has_llm: true}))).toBe(true);
+    expect(separateRuntimeOffered(laneModel("llama_sdcpp", {has_embeddings: true}))).toBe(true);
+    expect(separateRuntimeOffered(laneModel("llama_sdcpp", {has_llm: true, has_embeddings: true, has_multimodal: true}))).toBe(true);
+  });
+
+  it("offers kobold rows whatever their lanes", () => {
+    expect(separateRuntimeOffered(laneModel("kobold", {has_llm: true}))).toBe(true);
+    expect(separateRuntimeOffered(laneModel("kobold", {has_image: true, has_voice: true, has_music: true}))).toBe(true);
+  });
+
+  it("hides vLLM rows and rows without a node", () => {
+    expect(separateRuntimeOffered(laneModel("vllm", {has_llm: true}))).toBe(false);
+    expect(separateRuntimeOffered({...laneModel("kobold", {has_llm: true}), node_id: ""})).toBe(false);
   });
 });

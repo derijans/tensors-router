@@ -17,7 +17,8 @@ The router parses the fields needed for discovery, capability classification, ba
 
 - Text configurations advertise an ID through `/v1/models`.
 - Embedding configurations are selected by requests to embedding endpoints.
-- `run_embed_separate` defaults to `false`. When `true`, embedding requests lazily start a dedicated managed backend while all other request types continue to use their existing runtimes.
+- `router_run_separate` defaults to `false`. When `true`, the config's embeddings and decision capabilities run in resident processes of their own (see [Separate runtimes](Backends#separate-runtimes)), and other configs' loads and switches do not unload them. Embedding requests start a dedicated process for the `embeddingsmodel` component, while other request types keep their existing runtimes. A `llama_sdcpp` decision config runs whole in its own resident `llama-server`. A vLLM `runner: pooling` decision config keeps the vLLM pooling runtime; on the generation runner the field marks the config as failed. KoboldCpp ignores the field for decision models.
+- `run_embed_separate` is the deprecated name of `router_run_separate` and means exactly the same. A legacy decision config with `run_embed_separate: true` therefore also gets a resident decision process. The cook warns about the old key and writes `router_run_separate` when the config is saved; the router never rewrites files on disk otherwise.
 - Standalone embedding selection is independent of primary backend selection. One standalone embedding runtime is active across KoboldCpp, llama.cpp, and vLLM; a later embedding load replaces it, while ordinary primary loads do not.
 - Multimodal configurations use a text model with a projector.
 - Image-only configurations advertise an image ID through `/sdapi/v1/sd-models`.
@@ -26,6 +27,7 @@ The router parses the fields needed for discovery, capability classification, ba
 - Music configurations contain the model components required by the backend music endpoint.
 - Decision configurations hold a native llama.cpp decision GGUF. The router detects them from the GGUF key `<general.architecture>.decision.type` and serves them on `POST /v1/systemone` (see [API Reference](API-Reference#decision-apis)). An unknown type in the GGUF counts as a plain text model, as it does upstream. Only `granite-switch` also generates text; every other decision type is refused on chat, completion, and embedding routes.
 - `decision_type` overrides detection: `auto` (or empty) reads the GGUF, `none` turns decision support off, and one of the upstream types (`openjev`, `lev`, `kev`, `nimble`, `laya`, `clef`, `pplx-decider`, `vllm-decision2`, `vllm-d3`, `lfm2-d1`, `lfm2-d1-omni`, `granite-switch`, `h2o-lightning`, `openbmb-minicpm-ocr-jev`, `lfm3-d1`, `lfm3-d1-omni`, `cloudflare-clef-omni`) forces it without reading the GGUF. Any other value marks the configuration as failed in the model list, and the cook rejects it with `unknown_decision_type`.
+- `router_decision_default: true` makes a decision config the default for `POST /v1/systemone` requests without `model`. It applies only to that selectorless path; `/v1/decisions` and named requests ignore it. The router reads the field itself: it does not change the config's public ID or replica grouping, and marking or unmarking a config never forces a reload. When several configs are marked, the first by byte-order public ID wins and the router logs one warning; the WebUI model list shows it as `decision default` and the others as `decision default ignored`. See [API Reference](API-Reference#decision-apis).
 - vLLM decision models are detected from the snapshot's `config.json` architecture (or `decision_config.json` for Decision 3.0). With `backend_mode: vllm`, `decision_type` takes the vLLM ids `next-token`, `liquid`, `diffusion-canvas`, `joint-schema`, `clef-flash`, and `d3` instead of the llama.cpp types; see [vLLM](vLLM#decision-models).
 - llama-server keeps the prompt cache off for decision models unless `cache_ram` is set. `laya`, `clef`, `cloudflare-clef-omni`, `vllm-d3`, `lfm2-d1-omni`, `lfm3-d1`, and `lfm3-d1-omni` need `ubatchsize` large enough for the whole prompt. Image and audio questions need `mmproj`.
 
@@ -68,7 +70,7 @@ An implicit model selection or `POST /router/v1/load` loads the complete configu
 
 Current runtimes map image to the image backend. Text, embeddings, voice, and music map to the text backend. `all` targets every current lane.
 
-For a config that runs in the [separate-runtime pool](Backends#separate-runtimes), the same trigger set decides which loads on the shared runtime evict the pooled runtime. Pool runtimes are never evicted by another config's `router_unload_policy`.
+For a config that runs in the [separate-runtime pool](Backends#separate-runtimes), the same trigger set decides which loads on the shared runtime evict the pooled runtime. Pool runtimes are never evicted by another config's `router_unload_policy`, by a config switch, or by a backend-family switch. Only the config's own triggers, the pool cap, idle unload, an explicit unload, and shutdown remove them. The vLLM pooling runtime is protected from other configs' triggers in the same way.
 
 The load API can supply an unload target. The unload API accepts one target or a list and uses `all` when no body is provided.
 
@@ -79,7 +81,7 @@ The load API can supply an unload target. The unload API accepts one target or a
 - Idle means no request holds the runtime, no request is waiting for it, and no load is in progress. Lent (borrowed) work counts as use.
 - The router checks every 5 seconds, so an unload can happen up to 5 seconds after the delay ends.
 - A runtime with a pending borrow restore is left alone until the restore finishes.
-- It applies per runtime, including [separate-runtime pool](Backends#separate-runtimes) entries. A pool entry keeps its slot and port and reloads on the next request.
+- It applies per runtime, including [separate-runtime pool](Backends#separate-runtimes) entries. A pool entry keeps its slot and port and reloads on the next request. Without idle unload, a resident entry stays loaded until its own triggers, the pool cap, an explicit unload, or shutdown remove it.
 - Like other `router_*` keys, it is not part of the runtime-sharing comparison. Profile variants that differ only in this key share one runtime, and the delay of the config that is currently loaded applies.
 
 ### Memory fit

@@ -1,7 +1,9 @@
 package proxy
 
 import (
+	"context"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -122,29 +124,22 @@ func TestTextGeneratingDecisionModelKeepsChat(t *testing.T) {
 }
 
 func TestSelectorlessDecisionRequestPicksTheOnlyDecisionModel(t *testing.T) {
-	service, recorded := newDecisionTestService(t, map[string]string{"clef": decisionOnlyConfig, "plain": plainTextConfig})
+	node := newRegistryBackedDecisionService(t, map[string]string{"clef": decisionOnlyConfig, "plain": plainTextConfig})
 
-	recorder := postDecisionRequest(service, pathSystemOne, `{"state":"hi","questions":{"q1":{"type":"choice"}}}`, nil)
+	recorder := postDecisionRequest(node.service, pathSystemOne, `{"state":"hi","questions":{"q1":{"type":"choice"}}}`, nil)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
-	if bodies := recorded.bodies(pathSystemOne); len(bodies) != 1 || !strings.Contains(bodies[0], `"model":"clef"`) {
+	if bodies := node.requests.bodies(pathSystemOne); len(bodies) != 1 || !strings.Contains(bodies[0], `"model":"clef"`) {
 		t.Fatalf("llama runtime received %q, want the chosen model inserted", bodies)
 	}
 }
 
-func TestSelectorlessDecisionRequestRejectsAmbiguousCatalog(t *testing.T) {
-	service, recorded := newDecisionTestService(t, map[string]string{"clef": decisionOnlyConfig, "granite": textDecisionConfig})
+func TestSelectorlessSystemOnePicksFirstByteOrderWhenNothingMarkedOrLoaded(t *testing.T) {
+	node := newRegistryBackedDecisionService(t, map[string]string{"clef": decisionOnlyConfig, "granite": textDecisionConfig})
 
-	recorder := postDecisionRequest(service, pathSystemOne, `{"questions":{}}`, nil)
-
-	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), `"type":"ambiguous_model_selector"`) {
-		t.Fatalf("status=%d body=%s, want ambiguous_model_selector", recorder.Code, recorder.Body.String())
-	}
-	if len(recorded.bodies(pathSystemOne)) != 0 {
-		t.Fatal("ambiguous request reached the backend")
-	}
+	postSystemOneExpectingModel(t, node, `{"questions":{}}`, "clef")
 }
 
 func clusterDecisionModel(id string, nodeID string, source string, decisionType string) cluster.Model {
@@ -156,22 +151,43 @@ func clusterDecisionModel(id string, nodeID string, source string, decisionType 
 	return model
 }
 
-func TestClusterDecisionSelectionPrefersLoadedAndSkipsNodesWithoutCapability(t *testing.T) {
-	models := []cluster.Model{
-		clusterDecisionModel("idle", "a", cluster.SourceSlave, "clef"),
-		clusterDecisionModel("loaded", "b", cluster.SourceSlave, "lev"),
-		clusterDecisionModel("old-router", "c", cluster.SourceSlave, ""),
+func pushSlaveDecisionSnapshot(t *testing.T, registry *cluster.Registry, decisionModelLoaded bool) {
+	t.Helper()
+	loaded := clusterDecisionModel("loaded", "slave-b", cluster.SourceSlave, "lev")
+	loaded.Loaded = decisionModelLoaded
+	oldRouter := clusterDecisionModel("old-router", "slave-b", cluster.SourceSlave, "")
+	oldRouter.Loaded = true
+	snapshot := cluster.Snapshot{ProtocolVersion: cluster.ProtocolVersion, NodeID: "slave-b", NodeURL: "http://slave-b.invalid", Models: []cluster.Model{loaded, oldRouter}}
+	if err := registry.UpdateNode(snapshot); err != nil {
+		t.Fatal(err)
 	}
-	models[1].Loaded = true
-	models[2].Loaded = true
-	if selected, err := selectClusterDecisionModel(models, pathSystemOne); err != nil || selected != "loaded" {
-		t.Fatalf("selected=%q err=%v, want the loaded decision model", selected, err)
+}
+
+func selectSystemOneModel(service *Service) (string, error) {
+	selected, _, err := service.automaticModelSelector(httptest.NewRequest(http.MethodPost, pathSystemOne, nil))
+	return selected, err
+}
+
+func TestClusterDecisionSelectionUsesSlaveSnapshotFlags(t *testing.T) {
+	registry := cluster.NewRegistry(cluster.RoleMaster, "master", "http://master.invalid")
+	if err := registry.UpdateLocal([]cluster.Model{clusterDecisionModel("idle", "master", cluster.SourceMaster, "clef")}); err != nil {
+		t.Fatal(err)
 	}
-	models[1].Loaded = false
-	if _, err := selectClusterDecisionModel(models, pathSystemOne); err == nil || !strings.Contains(err.Error(), "multiple compatible decision models") {
-		t.Fatalf("err=%v, want ambiguity between two idle decision models", err)
+	service := NewService(ServiceConfig{Catalog: catalog.New(t.TempDir()), Registry: registry, ClusterRole: cluster.RoleMaster, NodeID: "master", Logger: log.New(io.Discard, "", 0)})
+	t.Cleanup(func() { _ = service.Close(context.Background()) })
+
+	pushSlaveDecisionSnapshot(t, registry, true)
+	if selected, err := selectSystemOneModel(service); err != nil || selected != "loaded" {
+		t.Fatalf("selected=%q err=%v, want the decision model the slave snapshot marks loaded", selected, err)
 	}
-	if selected, err := selectClusterDecisionModel(models[1:], pathSystemOne); err != nil || selected != "loaded" {
+	pushSlaveDecisionSnapshot(t, registry, false)
+	if selected, err := selectSystemOneModel(service); err != nil || selected != "idle" {
+		t.Fatalf("selected=%q err=%v, want the first of two idle decision models by byte order", selected, err)
+	}
+	if err := registry.UpdateLocal(nil); err != nil {
+		t.Fatal(err)
+	}
+	if selected, err := selectSystemOneModel(service); err != nil || selected != "loaded" {
 		t.Fatalf("selected=%q err=%v, want the only decision-capable model", selected, err)
 	}
 }

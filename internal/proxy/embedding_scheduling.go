@@ -164,28 +164,20 @@ func catalogEmbeddingCandidateKey(model catalog.Model) string {
 }
 
 func (service *Service) localEmbeddingModelLoaded(ctx context.Context, mode string, filename string) bool {
-	if service.separatePool != nil {
-		for _, entry := range service.separatePool.snapshot() {
-			if entry.lane != "embeddings" || entry.filename != filename {
-				continue
-			}
-			if entry.runtime.backend == nil || !entry.runtime.backend.Healthy(ctx) {
-				return false
-			}
-			entry.runtime.state.mu.Lock()
-			loaded := !entry.runtime.state.switching && entry.runtime.state.filename == filename
-			entry.runtime.state.mu.Unlock()
-			return loaded
+	for _, runtime := range service.separatePoolRuntimesServing(readinessEmbeddings) {
+		if healthyRuntimeHoldsSettledConfig(ctx, runtime, filename) {
+			return true
 		}
 	}
 	runtime, err := service.runtimeForBackendMode(mode, readinessEmbeddings)
-	if err != nil || runtime == nil || runtime.backend == nil || !runtime.backend.Healthy(ctx) {
+	return err == nil && healthyRuntimeHoldsSettledConfig(ctx, runtime, filename)
+}
+
+func healthyRuntimeHoldsSettledConfig(ctx context.Context, runtime *backendRuntime, filename string) bool {
+	if runtime == nil || runtime.backend == nil || settledRuntimeFilename(runtime) != filename {
 		return false
 	}
-	runtime.state.mu.Lock()
-	loaded := !runtime.state.switching && runtime.state.filename == filename
-	runtime.state.mu.Unlock()
-	return loaded
+	return runtime.backend.Healthy(ctx)
 }
 
 func embeddingReadinessForModel(path string, mode string, task string) backendReadiness {

@@ -74,7 +74,9 @@ Errors:
 - llama-server answers `400` for a malformed request and `501` for image questions without `mmproj`.
 - vLLM answers `400` for unknown fields or a malformed request.
 
-A `/v1/systemone` request without `model` picks the one loaded decision model, else the one available decision model. Several candidates return `400` `ambiguous_model_selector`; none returns `503` `backend_unavailable`. `/v1/decisions` always needs `model`, as upstream. Bodies larger than the replay buffer, such as large data-URL `files`, need the `X-Tensors-Model` header or the `model` query selector.
+A `/v1/systemone` request without `model` picks the decision model whose config sets `router_decision_default: true`. Without one, it picks a loaded decision model, else the first available decision model. Ties are broken by model ID in byte order, so uppercase IDs sort before lowercase ones. When several configs are marked, the first marked one wins and the router logs a warning. No decision model returns `503` `backend_unavailable`. `/v1/decisions` always needs `model`, as upstream. Selectorless vLLM operation routes such as `/tokenize` and `/generative_scoring` keep their own rule: the one loaded compatible model, else the one available model; several return `400` `ambiguous_model_selector`. Bodies larger than the replay buffer, such as large data-URL `files`, need the `X-Tensors-Model` header or the `model` query selector.
+
+Once loaded, a decision config with `router_run_separate: true` stays loaded in its own process (see [Separate runtimes](Backends#separate-runtimes)), so it counts as a loaded decision model for this choice.
 
 A decision-only model is refused with `404` on `/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings`, and Ollama `/api/generate` and `/api/chat`. It is left out of `/api/tags`, `/api/ps`, text benchmarks, and guardian candidates. `granite-switch` also generates text and keeps every text route.
 
