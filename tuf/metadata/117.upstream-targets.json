@@ -2,12 +2,12 @@
 	"signatures": [
 		{
 			"keyid": "5a226ee87c683f7fb870630783d02dc82f5d46a047aaf9d54e22282771bdc4a2",
-			"sig": "88d4f5a744751bde166ba40c5f037c3a1bcdb5154c495c1a446a8e5837228ceb006b7be1a2862ac7752105784ee9c3a6530598237b1a27ee1063d3737ebb8401"
+			"sig": "3938b5c319bd8ffba974de2adc41abca3024941275d40cc2a13923189fdb5ae431b8305f1d01f2fbe4661307aae04ee0cc025023ec8e91eb1aea1852ee574607"
 		}
 	],
 	"signed": {
 		"_type": "targets",
-		"expires": "2027-01-08T14:22:19Z",
+		"expires": "2027-01-10T07:39:34Z",
 		"spec_version": "1.0.37",
 		"targets": {
 			"upstreams/koboldcpp/linux-amd64.json": {
@@ -24,41 +24,41 @@
 			},
 			"upstreams/llama-server/linux-amd64.json": {
 				"hashes": {
-					"sha256": "7ed38b03774b767d5870d6f51af9f8d63c6426e4b97d0590c630fa738942dbeb"
+					"sha256": "4c4e223fb69f1d9ccd9ca4bd38f9a22ffd6d49d18a85b01dab7de26e2671ee4d"
 				},
-				"length": 566
+				"length": 596
 			},
 			"upstreams/llama-server/windows-amd64.json": {
 				"hashes": {
-					"sha256": "605a2878fef8fad44b3ae136f0e9443b569fdf1153f0e1efa7bada7bfb94f9b4"
+					"sha256": "6ae5d16694994a0021b3be7335ba0bda44e1f5412f8e8b1287e8c56793a13b22"
 				},
-				"length": 562
+				"length": 592
 			},
 			"upstreams/sd-server/linux-amd64.json": {
 				"hashes": {
-					"sha256": "e0014f4aa737fffab3394854863f0dab5c30bac445b89d5178287c49084735d5"
+					"sha256": "0c2efc72fa8b6c98ed203338c9446087d6cb6429f111bfa451cfed271bd25d3d"
 				},
 				"length": 618
 			},
 			"upstreams/sd-server/windows-amd64.json": {
 				"hashes": {
-					"sha256": "a2aef042e05eb48ead40379ee5fd87a4b0e73f40a29685f51961c9feedb93b91"
+					"sha256": "06b66454709dada5ddd72fcff05baf5e261dcbc37dafcccd8f7abe0258907424"
 				},
 				"length": 590
 			},
 			"upstreams/whisper-server/linux-amd64.json": {
 				"hashes": {
-					"sha256": "426c29db2d14adaa65263c711f0a15fbbf12fd63b47cdda957a4e0cc2a8af98b"
+					"sha256": "3362a0aed8fbd5316790ec5ba2e760f020cfc14eaf387e11f09a4da07743ddd0"
 				},
-				"length": 531
+				"length": 588
 			},
 			"upstreams/whisper-server/windows-amd64.json": {
 				"hashes": {
-					"sha256": "3e083405f67454fdd33d3cfd26bddcba8a48e0f0bf703f02897a0cbfd0a6a24e"
+					"sha256": "94dd3e6301096bb182c4df4a2727698af30951aaab29b51b32ed653a6c247349"
 				},
-				"length": 511
+				"length": 567
 			}
 		},
-		"version": 116
+		"version": 117
 	}
 }
