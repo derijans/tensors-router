@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "478794297",
+      "tag": "master-1226-8dfbec8",
+      "published_at": "2026-12-11T20:23:09Z",
+      "payloads": [
+        {
+          "name": "sd-master-8dfbec8-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1226-8dfbec8/sd-master-8dfbec8-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35329606,
+          "sha256": "888942f67f4c69e0a7e4cde0ffa0115504507a1c0a5e168e21b24476c05a7be3"
+        }
+      ]
+    }
+  ]
+}

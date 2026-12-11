@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "478794297",
+      "tag": "master-1226-8dfbec8",
+      "published_at": "2026-12-11T20:23:09Z",
+      "payloads": [
+        {
+          "name": "sd-master-8dfbec8-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1226-8dfbec8/sd-master-8dfbec8-bin-win-cpu-x64.zip",
+          "length": 20621722,
+          "sha256": "10b2fd96f97f7206dc4d42d6ce77a9861f96f1513c3141d258418ac63caf4c04"
+        }
+      ]
+    }
+  ]
+}
