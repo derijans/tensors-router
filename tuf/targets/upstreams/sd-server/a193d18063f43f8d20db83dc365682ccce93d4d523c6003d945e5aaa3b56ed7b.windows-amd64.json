@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "477240074",
+      "tag": "master-1221-9e2415c",
+      "published_at": "2026-12-10T19:54:29Z",
+      "payloads": [
+        {
+          "name": "sd-master-9e2415c-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1221-9e2415c/sd-master-9e2415c-bin-win-cpu-x64.zip",
+          "length": 20597740,
+          "sha256": "26b0f5d6f8c3c76be01638011837bbcf0a5a6c60036287ce265f374f49bb649b"
+        }
+      ]
+    }
+  ]
+}

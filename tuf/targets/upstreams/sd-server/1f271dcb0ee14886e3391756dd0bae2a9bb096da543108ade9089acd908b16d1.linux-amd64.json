@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "477240074",
+      "tag": "master-1221-9e2415c",
+      "published_at": "2026-12-10T19:54:29Z",
+      "payloads": [
+        {
+          "name": "sd-master-9e2415c-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1221-9e2415c/sd-master-9e2415c-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35275548,
+          "sha256": "2d7ea84296735ef79c3ed64a704ebe98188426191e253f167987446d4b3ab7be"
+        }
+      ]
+    }
+  ]
+}

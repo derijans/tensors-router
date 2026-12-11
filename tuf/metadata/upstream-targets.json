@@ -2,12 +2,12 @@
 	"signatures": [
 		{
 			"keyid": "5a226ee87c683f7fb870630783d02dc82f5d46a047aaf9d54e22282771bdc4a2",
-			"sig": "3938b5c319bd8ffba974de2adc41abca3024941275d40cc2a13923189fdb5ae431b8305f1d01f2fbe4661307aae04ee0cc025023ec8e91eb1aea1852ee574607"
+			"sig": "e4ddb21f7b44f57ed5750852aac4c4c97c39c5b90681a7c540bb08c872306f6a5faa628bf41db15154e0579eb34f5ba0fb878215eb749e848b571572cbdefe0b"
 		}
 	],
 	"signed": {
 		"_type": "targets",
-		"expires": "2027-01-10T07:39:34Z",
+		"expires": "2027-01-11T05:53:36Z",
 		"spec_version": "1.0.37",
 		"targets": {
 			"upstreams/koboldcpp/linux-amd64.json": {
@@ -24,25 +24,25 @@
 			},
 			"upstreams/llama-server/linux-amd64.json": {
 				"hashes": {
-					"sha256": "4c4e223fb69f1d9ccd9ca4bd38f9a22ffd6d49d18a85b01dab7de26e2671ee4d"
+					"sha256": "a97e1eeb24b3cdda16000c7ac626aee67020dc6ddae2dcca0af460103adc1eba"
 				},
 				"length": 596
 			},
 			"upstreams/llama-server/windows-amd64.json": {
 				"hashes": {
-					"sha256": "6ae5d16694994a0021b3be7335ba0bda44e1f5412f8e8b1287e8c56793a13b22"
+					"sha256": "8f413ff152c9e2d9cebe6eb487ba2470a4c3ba8b3725572209be8d7bb7b28e76"
 				},
 				"length": 592
 			},
 			"upstreams/sd-server/linux-amd64.json": {
 				"hashes": {
-					"sha256": "0c2efc72fa8b6c98ed203338c9446087d6cb6429f111bfa451cfed271bd25d3d"
+					"sha256": "1f271dcb0ee14886e3391756dd0bae2a9bb096da543108ade9089acd908b16d1"
 				},
 				"length": 618
 			},
 			"upstreams/sd-server/windows-amd64.json": {
 				"hashes": {
-					"sha256": "06b66454709dada5ddd72fcff05baf5e261dcbc37dafcccd8f7abe0258907424"
+					"sha256": "a193d18063f43f8d20db83dc365682ccce93d4d523c6003d945e5aaa3b56ed7b"
 				},
 				"length": 590
 			},
@@ -59,6 +59,6 @@
 				"length": 567
 			}
 		},
-		"version": 117
+		"version": 118
 	}
 }
