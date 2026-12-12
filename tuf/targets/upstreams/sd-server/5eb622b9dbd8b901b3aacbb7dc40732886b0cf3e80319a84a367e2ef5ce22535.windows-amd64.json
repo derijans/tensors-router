@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "479408937",
+      "tag": "master-1233-571e42f",
+      "published_at": "2026-12-12T11:20:00Z",
+      "payloads": [
+        {
+          "name": "sd-master-571e42f-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1233-571e42f/sd-master-571e42f-bin-win-cpu-x64.zip",
+          "length": 20621257,
+          "sha256": "c5f53c18a6f88e381f906a3ed687662ddc2cad41a4c011508c307d446436a17d"
+        }
+      ]
+    }
+  ]
+}
