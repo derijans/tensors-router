@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "479742084",
+      "tag": "master-1236-da52b0f",
+      "published_at": "2026-12-12T18:53:57Z",
+      "payloads": [
+        {
+          "name": "sd-master-da52b0f-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1236-da52b0f/sd-master-da52b0f-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35343681,
+          "sha256": "01e5920016621c87a19948663b0c3519b3a0dc462062c2b91c044063b85c13f7"
+        }
+      ]
+    }
+  ]
+}

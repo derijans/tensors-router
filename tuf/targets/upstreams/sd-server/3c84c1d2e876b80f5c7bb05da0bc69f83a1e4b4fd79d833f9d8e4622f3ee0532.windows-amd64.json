@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "479742084",
+      "tag": "master-1236-da52b0f",
+      "published_at": "2026-12-12T18:53:57Z",
+      "payloads": [
+        {
+          "name": "sd-master-da52b0f-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1236-da52b0f/sd-master-da52b0f-bin-win-cpu-x64.zip",
+          "length": 20632868,
+          "sha256": "0c45a0dfb7799e6987afb5ea81234f455be16b2dee5a0afcd1bf6415edced0f7"
+        }
+      ]
+    }
+  ]
+}
