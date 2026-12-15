@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "482055458",
+      "tag": "master-1247-bb5af6a",
+      "published_at": "2026-12-14T17:46:29Z",
+      "payloads": [
+        {
+          "name": "sd-master-bb5af6a-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1247-bb5af6a/sd-master-bb5af6a-bin-win-cpu-x64.zip",
+          "length": 20659824,
+          "sha256": "01bb986dbeeadded7592326d5444922abb2e757066c0cd34a191175021441a58"
+        }
+      ]
+    }
+  ]
+}
