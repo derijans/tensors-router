@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "483768008",
+      "tag": "master-1248-c48ce01",
+      "published_at": "2026-12-15T19:27:56Z",
+      "payloads": [
+        {
+          "name": "sd-master-c48ce01-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1248-c48ce01/sd-master-c48ce01-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35376834,
+          "sha256": "2f084605235aab18d62df206c6edeaa113d7c3029f6643cf6594dae3ec113fc8"
+        }
+      ]
+    }
+  ]
+}

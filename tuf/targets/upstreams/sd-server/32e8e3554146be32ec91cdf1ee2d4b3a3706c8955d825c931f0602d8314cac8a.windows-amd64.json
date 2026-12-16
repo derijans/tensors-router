@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "483768008",
+      "tag": "master-1248-c48ce01",
+      "published_at": "2026-12-15T19:27:56Z",
+      "payloads": [
+        {
+          "name": "sd-master-c48ce01-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1248-c48ce01/sd-master-c48ce01-bin-win-cpu-x64.zip",
+          "length": 20657513,
+          "sha256": "c9a7932dd6a893b05af6405b4f8636dcb3792c23a13f1c549eb46b7d4762b9a4"
+        }
+      ]
+    }
+  ]
+}
