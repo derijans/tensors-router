@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "485229966",
+      "tag": "master-1254-25168e5",
+      "published_at": "2026-12-16T17:57:54Z",
+      "payloads": [
+        {
+          "name": "sd-master-25168e5-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1254-25168e5/sd-master-25168e5-bin-win-cpu-x64.zip",
+          "length": 20664577,
+          "sha256": "ccf45bdcad86a219dc382bec0b161bfde914e953d8bcbb5d9339315d5e78c73a"
+        }
+      ]
+    }
+  ]
+}

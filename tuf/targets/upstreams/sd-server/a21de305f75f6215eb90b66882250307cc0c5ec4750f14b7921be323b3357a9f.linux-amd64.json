@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "485229966",
+      "tag": "master-1254-25168e5",
+      "published_at": "2026-12-16T17:57:54Z",
+      "payloads": [
+        {
+          "name": "sd-master-25168e5-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1254-25168e5/sd-master-25168e5-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35387361,
+          "sha256": "f11e2b9d0c859ad697d2378b88259de21b8a9ae5d0bb12d9c370bec45c284675"
+        }
+      ]
+    }
+  ]
+}
