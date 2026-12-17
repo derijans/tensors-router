@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "486916773",
+      "tag": "master-1257-9496c7b",
+      "published_at": "2026-12-17T19:33:36Z",
+      "payloads": [
+        {
+          "name": "sd-master-9496c7b-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1257-9496c7b/sd-master-9496c7b-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35424344,
+          "sha256": "d9ed5fb891226cceaad2bdcd28e9010fa211b2fced246bc283d4a3053dc4ca67"
+        }
+      ]
+    }
+  ]
+}
