@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "488189183",
+      "tag": "master-1260-4aaf34b",
+      "published_at": "2026-12-18T16:44:09Z",
+      "payloads": [
+        {
+          "name": "sd-master-4aaf34b-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1260-4aaf34b/sd-master-4aaf34b-bin-win-cpu-x64.zip",
+          "length": 20695845,
+          "sha256": "fa991190195da788f873747ce691e61029372ced8bcf40a34dc7dacce32826bc"
+        }
+      ]
+    }
+  ]
+}

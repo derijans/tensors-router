@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "prerelease_channel": true,
+  "releases": [
+    {
+      "id": "488341704",
+      "tag": "b13467",
+      "published_at": "2026-12-18T18:56:35Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13467-bin-ubuntu-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13467/llama-b13467-bin-ubuntu-x64.tar.gz",
+          "length": 24774915,
+          "sha256": "05dcac78261de3e4fc38cd64f09fe748534924a3e639e4e59f24023ae5642253"
+        }
+      ]
+    }
+  ]
+}
