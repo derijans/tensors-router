@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "prerelease_channel": true,
+  "releases": [
+    {
+      "id": "489270815",
+      "tag": "b13521",
+      "published_at": "2026-12-19T16:58:09Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13521-bin-ubuntu-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13521/llama-b13521-bin-ubuntu-x64.tar.gz",
+          "length": 24790920,
+          "sha256": "aa923f159b97a547a9a7da70fe918752b450c7f87e1e602587395355673d353c"
+        }
+      ]
+    }
+  ]
+}
