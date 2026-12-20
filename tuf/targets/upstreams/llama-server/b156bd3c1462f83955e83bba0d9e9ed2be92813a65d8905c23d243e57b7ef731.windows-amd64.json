@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "prerelease_channel": true,
+  "releases": [
+    {
+      "id": "489513153",
+      "tag": "b13526",
+      "published_at": "2026-12-19T22:41:55Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13526-bin-win-cpu-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13526/llama-b13526-bin-win-cpu-x64.zip",
+          "length": 27726376,
+          "sha256": "143ba3c139075cff930f65b2a8a042e4fdfbb1494df7d594e785d2d8a5477be2"
+        }
+      ]
+    }
+  ]
+}
