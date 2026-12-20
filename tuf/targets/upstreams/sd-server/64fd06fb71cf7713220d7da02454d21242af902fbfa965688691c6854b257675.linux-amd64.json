@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "489981128",
+      "tag": "master-1274-31912cc",
+      "published_at": "2026-12-20T11:59:51Z",
+      "payloads": [
+        {
+          "name": "sd-master-31912cc-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1274-31912cc/sd-master-31912cc-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35476116,
+          "sha256": "1ea0a0fe2f57da31c4be0a16386bb0a1094cc64393734b657c5521187fab81e6"
+        }
+      ]
+    }
+  ]
+}
