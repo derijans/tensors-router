@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "491653006",
+      "tag": "master-1281-b76a6c3",
+      "published_at": "2026-12-21T18:25:26Z",
+      "payloads": [
+        {
+          "name": "sd-master-b76a6c3-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1281-b76a6c3/sd-master-b76a6c3-bin-win-cpu-x64.zip",
+          "length": 20730796,
+          "sha256": "6d75bcbf49bb20bd265e6e7d70a47d8a728f3e1544045e16b5ef02b46905828c"
+        }
+      ]
+    }
+  ]
+}
