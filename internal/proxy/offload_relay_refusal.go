@@ -14,6 +14,8 @@ const (
 	relayRefusedHelperUnreachable = "helper_unreachable"
 	relayRefusedForwardFailed     = "forward_failed"
 	relayRefusedHelperStalled     = "helper_stalled"
+
+	noLiveLeaseDetail = "no live offload lease for this owner"
 )
 
 func relayRefusalReason(relayContext context.Context) string {
@@ -24,6 +26,11 @@ func relayRefusalReason(relayContext context.Context) string {
 }
 
 func (service *Service) refuseOffloadRelay(w http.ResponseWriter, lease offloadLease, reason string, detail string) {
+	service.recordRelayRefusal(lease, reason, detail)
+	openai.WriteError(w, http.StatusConflict, offloadReturnedCode, detail)
+}
+
+func (service *Service) recordRelayRefusal(lease offloadLease, reason string, detail string) {
 	service.logger.Printf("offload relay refused lane=%s owner=%s/%q helper=%s/%q reason=%s detail=%s",
 		lease.Lane, lease.OwnerNodeID, lease.OwnerModelID, lease.HelperNodeID, lease.HelperModelID, reason, detail)
 	service.scheduler.record(offloaddecisions.Record{
@@ -36,5 +43,4 @@ func (service *Service) refuseOffloadRelay(w http.ResponseWriter, lease offloadL
 		Outcome:       offloaddecisions.OutcomeRelayRefused,
 		Reason:        reason,
 	})
-	openai.WriteError(w, http.StatusConflict, offloadReturnedCode, detail)
 }

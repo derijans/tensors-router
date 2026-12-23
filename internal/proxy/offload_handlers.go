@@ -83,7 +83,7 @@ func (service *Service) handleNodeOffloadRequest(w http.ResponseWriter, r *http.
 	lease, ok := service.scheduler.leaseBook.IssuedLease(lane, ownerNodeID, ownerModelID, time.Now())
 	if !ok {
 		lease = offloadLease{Lane: lane, OwnerNodeID: ownerNodeID, OwnerModelID: ownerModelID}
-		service.refuseOffloadRelay(w, lease, relayRefusedNoLiveLease, "no live offload lease for this owner")
+		service.refuseOffloadRelay(w, lease, relayRefusedNoLiveLease, noLiveLeaseDetail)
 		return
 	}
 	body, err := io.ReadAll(r.Body)
@@ -96,19 +96,11 @@ func (service *Service) handleNodeOffloadRequest(w http.ResponseWriter, r *http.
 		service.serveBorrowedRequestLocally(w, path, relayed, relayedBody, lease)
 		return
 	}
-	nodeURL := service.registry.NodeURLsByID()[lease.HelperNodeID]
-	if nodeURL == "" {
-		service.refuseOffloadRelay(w, lease, relayRefusedHelperUnreachable, "helper node is not reachable")
-		return
-	}
-	watched, lentRequest := service.scheduler.relayStall.Begin(r.Context(), lease.HelperNodeID)
-	defer lentRequest.End()
-	response, err := service.forwardBorrowedRequest(watched, nodeURL, path, relayed, relayedBody, lease)
+	response, err := service.relayToHelper(r.Context(), path, relayed, relayedBody, lease)
 	if err != nil {
-		service.refuseOffloadRelay(w, lease, relayRefusalReason(watched), err.Error())
+		openai.WriteError(w, http.StatusConflict, offloadReturnedCode, err.Error())
 		return
 	}
-	lentRequest.Answered()
 	if err := service.writeProxyResponse(w, response, "", false); err != nil {
 		service.logger.Printf("offload relay response failed path=%s owner=%q error=%v", path, ownerNodeID, err)
 	}
@@ -172,6 +164,9 @@ func setBorrowedRequestHeaders(header http.Header, lease offloadLease) {
 // placement. It returns errOffloadReturned when the helper could not take it, in
 // which case the caller re-queues locally and answers its client itself.
 func (service *Service) sendOffloadedRequest(ctx context.Context, lane string, ownerModelID string, r *http.Request, body []byte) (*http.Response, error) {
+	if service.clusterRole == cluster.RoleMaster {
+		return answerUnlessReturned(service.relayMastersOwnRequest(ctx, lane, ownerModelID, r, body))
+	}
 	masterURL, err := service.clusterClient.AuthorizedBaseURL(service.masterURL)
 	if err != nil {
 		return nil, err
@@ -195,13 +190,5 @@ func (service *Service) sendOffloadedRequest(ctx context.Context, lane string, o
 	request.Header.Set(offloadLaneHeader, lane)
 	request.Host = target.Host
 
-	response, err := service.client.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	if response.StatusCode == http.StatusConflict {
-		_ = response.Body.Close()
-		return nil, errOffloadReturned
-	}
-	return response, nil
+	return answerUnlessReturned(service.client.Do(request))
 }

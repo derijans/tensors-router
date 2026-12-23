@@ -92,9 +92,10 @@ model ID.
 A lease carries its lifetime (`ttl_ms`), and the owner times it on its own clock,
 so clock skew between master and owner does not end a lease early. When the helper
 is the master itself, the master serves the lent request in-process and needs no
-`cluster.public_url` for it. The master writes a `relay_refused` row for every
-lent request it cannot pass on: `no_live_lease`, `helper_unreachable` or
-`forward_failed`. The owner then runs the request itself.
+`cluster.public_url` for it. When the master is the owner, it sends the request
+straight to the helper and needs no `cluster.master_url`. The master writes a
+`relay_refused` row for every lent request it cannot pass on: `no_live_lease`,
+`helper_unreachable` or `forward_failed`. The owner then runs the request itself.
 
 ### Pricing
 
