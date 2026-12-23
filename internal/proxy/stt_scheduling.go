@@ -27,9 +27,11 @@ type NodeRuntimeStatus struct {
 	AcceptingBorrowedImage bool                     `json:"accepting_borrowed"`
 	ImageQueue             []offloadModelStats      `json:"image_queue,omitempty"`
 	ActiveImageConfig      string                   `json:"active_image_config,omitempty"`
+	SharedImageConfigs     []string                 `json:"shared_image_configs,omitempty"`
 	AcceptingBorrowedText  bool                     `json:"accepting_borrowed_text"`
 	TextQueue              []offloadModelStats      `json:"text_queue,omitempty"`
 	ActiveTextConfig       string                   `json:"active_text_config,omitempty"`
+	SharedTextConfigs      []string                 `json:"shared_text_configs,omitempty"`
 	IdleForMS              int64                    `json:"idle_for_ms"`
 	Costs                  schedulingcost.NodeCosts `json:"costs,omitempty"`
 }
@@ -52,6 +54,7 @@ func (service *Service) localRuntimeStatus() NodeRuntimeStatus {
 	status.BorrowedInFlight = &borrowedInFlight
 	status.ActiveImageConfig = service.activeImageConfigFilename()
 	status.ActiveTextConfig = service.activeTextConfigFilename()
+	service.applySharedConfigs(&status)
 	family := service.backendFamilies[mode]
 	for _, runtime := range uniqueBackendRuntimes(family) {
 		runtime.state.mu.Lock()

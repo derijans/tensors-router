@@ -23,35 +23,44 @@ type separateEndpointReleaser interface {
 }
 
 func (service *Service) tryAcquireSeparateConfig(mode string, ctx context.Context, modelID string, configFilename string, readiness backendReadiness, options modelConfigAcquireOptions) (handled bool, runtime *backendRuntime, release func(), loadedFresh bool, err error) {
+	request, separate, err := service.separateEntryRequestFor(ctx, mode, modelID, configFilename, readiness)
+	if err != nil || !separate {
+		return separate, nil, nil, false, err
+	}
+	runtime, release, loadedFresh, err = service.acquireSeparateConfig(ctx, request, options)
+	return true, runtime, release, loadedFresh, err
+}
+
+func (service *Service) configRunsSeparate(ctx context.Context, mode string, configFilename string, readiness backendReadiness) bool {
+	_, separate, _ := service.separateEntryRequestFor(ctx, mode, "", configFilename, readiness)
+	return separate
+}
+
+func (service *Service) separateEntryRequestFor(ctx context.Context, mode string, modelID string, configFilename string, readiness backendReadiness) (request separateEntryRequest, separate bool, err error) {
 	if service.separatePool == nil || strings.TrimSpace(configFilename) == "" || service.configDir == "" {
-		return false, nil, nil, false, nil
+		return separateEntryRequest{}, false, nil
 	}
 	resolvedMode, err := service.resolveBackendMode(mode)
 	if err != nil {
-		return false, nil, nil, false, err
+		return separateEntryRequest{}, false, err
 	}
 	family := service.backendFamilies[resolvedMode]
 	if family == nil || family.separateBackend == nil {
-		return false, nil, nil, false, nil
+		return separateEntryRequest{}, false, nil
 	}
 	model, cataloged := service.catalogModelForFilename(configFilename)
 	if !cataloged {
-		return false, nil, nil, false, nil
+		return separateEntryRequest{}, false, nil
 	}
 	metadata, err := catalog.LoadRuntimeConfig(filepath.Join(service.configDir, configFilename))
 	if err != nil {
-		return false, nil, nil, false, err
+		return separateEntryRequest{}, false, err
 	}
 	placement, err := service.separatePlacementFor(ctx, resolvedMode, readiness, metadata, model)
 	if err != nil {
-		return true, nil, nil, false, err
+		return separateEntryRequest{}, true, err
 	}
-	if !placement.runSeparate {
-		return false, nil, nil, false, nil
-	}
-	request := separateEntryRequest{family: family, modelID: modelID, configFilename: configFilename, readiness: readiness, placement: placement}
-	runtime, release, loadedFresh, err = service.acquireSeparateConfig(ctx, request, options)
-	return true, runtime, release, loadedFresh, err
+	return separateEntryRequest{family: family, modelID: modelID, configFilename: configFilename, readiness: readiness, placement: placement}, placement.runSeparate, nil
 }
 
 func (service *Service) acquireSeparateConfig(ctx context.Context, request separateEntryRequest, options modelConfigAcquireOptions) (*backendRuntime, func(), bool, error) {

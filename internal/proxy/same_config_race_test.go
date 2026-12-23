@@ -50,3 +50,20 @@ func TestSwitchingRuntimeWithoutPendingTargetSupportsNothing(t *testing.T) {
 		t.Fatal("a runtime mid-switch must not still claim the config it is replacing")
 	}
 }
+
+func TestSwitchingRuntimeReportsNoSiblings(t *testing.T) {
+	profile := catalog.ChatTemplateProfileForConfig([]byte(`{"model_param":"chat.gguf","jinja_kwargs":{"enable_thinking":true}}`), catalog.RequestProfilePolicy{})
+	models := []catalog.Model{{Filename: "held.kcpps", ChatTemplate: profile}, {Filename: "sibling.kcpps", ChatTemplate: profile}}
+	state := newActiveConfigState()
+	state.filename = "held.kcpps"
+	applyPhysicalLoadProfileLocked(state, "held.kcpps", profile, readinessText)
+
+	if siblings := siblingConfigsServedBy(state, models); len(siblings) != 1 || siblings[0] != "sibling.kcpps" {
+		t.Fatalf("siblings of a settled runtime = %v, want sibling.kcpps", siblings)
+	}
+	state.switching = true
+	state.pendingFilename = "unrelated.kcpps"
+	if siblings := siblingConfigsServedBy(state, models); len(siblings) != 0 {
+		t.Fatalf("siblings = %v, want none while the held config is being replaced", siblings)
+	}
+}

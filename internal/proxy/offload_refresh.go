@@ -177,15 +177,19 @@ func offloadCandidateFor(lane string, endpoint routinggroups.Endpoint, models ma
 	candidate.SwitchesBackendFamily = switchesBackendFamily(model, status)
 	candidate.DisplacedConfigs = displacedConfigsOf(model.Filename, status, candidate.SwitchesBackendFamily)
 	if lane == cluster.RouteLaneText {
-		candidate.Loaded = status.ActiveTextConfig == model.Filename
+		candidate.Loaded = configCountsAsLoaded(status.ActiveTextConfig, status.SharedTextConfigs, model.Filename)
 		candidate.AcceptingBorrowed = status.AcceptingBorrowedText
 		candidate.ContextCapacity = model.Capabilities.Context
 		candidate.PendingLargestContext = stats.PendingLargestContext
 	} else {
-		candidate.Loaded = status.ActiveImageConfig == model.Filename
+		candidate.Loaded = configCountsAsLoaded(status.ActiveImageConfig, status.SharedImageConfigs, model.Filename)
 		candidate.AcceptingBorrowed = status.AcceptingBorrowedImage
 	}
 	return candidate, true
+}
+
+func configCountsAsLoaded(active string, shared []string, config string) bool {
+	return active == config || slices.Contains(shared, config)
 }
 
 func switchesBackendFamily(model cluster.Model, status NodeRuntimeStatus) bool {

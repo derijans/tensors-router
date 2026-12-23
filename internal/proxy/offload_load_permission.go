@@ -24,5 +24,5 @@ func (service *Service) borrowedRequestWouldLoadWithoutPermission(r *http.Reques
 	if err != nil || runtime == nil {
 		return true
 	}
-	return currentRuntimeConfigFilename(runtime) != configFilename
+	return !service.runtimeServesConfigWithoutLoad(r.Context(), runtime, mode, configFilename, readiness)
 }
