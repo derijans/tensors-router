@@ -4,14 +4,14 @@
   "releases": [
     {
       "id": "490820485",
-      "tag": "v1.127",
+      "tag": "v1.127.1",
       "published_at": "2026-12-21T09:54:21Z",
       "payloads": [
         {
           "name": "koboldcpp.exe",
-          "url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.127/koboldcpp.exe",
-          "length": 692367120,
-          "sha256": "c401dfbc9b304e7485a36dc69fd857751276ba9957bfaddecb3e1509cd63b64d"
+          "url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.127.1/koboldcpp.exe",
+          "length": 693114647,
+          "sha256": "afd5779f375cc2f8dc2b45506d16006596baf66e6e801fa7519e617fc9c61a5e"
         }
       ]
     }
