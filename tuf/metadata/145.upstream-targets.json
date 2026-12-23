@@ -2,12 +2,12 @@
 	"signatures": [
 		{
 			"keyid": "5a226ee87c683f7fb870630783d02dc82f5d46a047aaf9d54e22282771bdc4a2",
-			"sig": "61d98b2111e69f5c8598de75a60e7e79841e5f238776cf180cd2e7a3a6518a867d4fc9f00a7498ff19f26e62ea51a054504e1fddca05cc9c4b25eb6b6aa5b301"
+			"sig": "970f415afe2ce8e90f4883e5ab815eaf37f760966a2a53a2d257f8a8b376712c5344ed88357ce6449e40589072fb2512ae5d0d11b545d6569744af496a96420f"
 		}
 	],
 	"signed": {
 		"_type": "targets",
-		"expires": "2027-01-22T23:08:43Z",
+		"expires": "2027-01-23T06:02:19Z",
 		"spec_version": "1.0.37",
 		"targets": {
 			"upstreams/koboldcpp/linux-amd64.json": {
@@ -24,13 +24,13 @@
 			},
 			"upstreams/llama-server/linux-amd64.json": {
 				"hashes": {
-					"sha256": "a38e9c0f980c1a9f847f23bfa1cafa64239afec7a022cbfb28fbe2daa6527417"
+					"sha256": "bf0a86da166be733378c63c9181bd37ec0e9551bd9329ef5ff241e92e262613f"
 				},
 				"length": 596
 			},
 			"upstreams/llama-server/windows-amd64.json": {
 				"hashes": {
-					"sha256": "07e452028d5f9971f54859f62a3318b4931f02f503c10d4d3fcbaf7e093d1e7d"
+					"sha256": "0bfd1dc748d07bb581eaa0d4319b3e0409185af6b6d31e248eb2e8c382074307"
 				},
 				"length": 592
 			},
@@ -59,6 +59,6 @@
 				"length": 567
 			}
 		},
-		"version": 144
+		"version": 145
 	}
 }
