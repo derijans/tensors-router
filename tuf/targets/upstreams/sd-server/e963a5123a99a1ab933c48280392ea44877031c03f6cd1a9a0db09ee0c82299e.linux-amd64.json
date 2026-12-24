@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "496580145",
+      "tag": "master-1307-0a45f1e",
+      "published_at": "2026-12-24T20:29:23Z",
+      "payloads": [
+        {
+          "name": "sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1307-0a45f1e/sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35524661,
+          "sha256": "f260e334c67355a7b40f97121d188c55a683cdb94571ff79c7d8b64293bf99d1"
+        }
+      ]
+    }
+  ]
+}

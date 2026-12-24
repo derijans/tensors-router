@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "496580145",
+      "tag": "master-1307-0a45f1e",
+      "published_at": "2026-12-24T20:29:23Z",
+      "payloads": [
+        {
+          "name": "sd-master-0a45f1e-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1307-0a45f1e/sd-master-0a45f1e-bin-win-cpu-x64.zip",
+          "length": 20744200,
+          "sha256": "c607a9bff99c0c654561e666a26d95d266e559fca16b997b6eae28b244c137d8"
+        }
+      ]
+    }
+  ]
+}
