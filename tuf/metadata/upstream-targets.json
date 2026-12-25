@@ -2,12 +2,12 @@
 	"signatures": [
 		{
 			"keyid": "5a226ee87c683f7fb870630783d02dc82f5d46a047aaf9d54e22282771bdc4a2",
-			"sig": "2186cc1ed370dfec09fb1b9f3bc7495725b5c66f04ce157a74dd751ccec18cb826d433b25f9d4ce971804f4750d1da7ff1ce37f9fa814eba109880d34c70a501"
+			"sig": "f38a8440d2f24181b98d0fcb4fed02c978b9084adeec84bcc86e8808c05afdea9306acc280f91a7c34ffa7c8911faaa9abe16bf88aa7f363bade1c0e40c7a70a"
 		}
 	],
 	"signed": {
 		"_type": "targets",
-		"expires": "2027-01-25T06:02:19Z",
+		"expires": "2027-01-25T13:49:02Z",
 		"spec_version": "1.0.37",
 		"targets": {
 			"upstreams/koboldcpp/linux-amd64.json": {
@@ -59,6 +59,6 @@
 				"length": 567
 			}
 		},
-		"version": 151
+		"version": 152
 	}
 }
