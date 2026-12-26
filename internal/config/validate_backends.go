@@ -103,9 +103,6 @@ func validateNativeServerConfig(section string, server NativeServerConfig) error
 	if err := backendendpoint.RejectConflictingArgs(server.ExtraArgs, "--host", "--port", "--listen-ip", "--listen-port"); err != nil {
 		return fmt.Errorf("%s.%w", section, err)
 	}
-	if server.BinaryPath == "" {
-		return fmt.Errorf("%s.binary_path is required", section)
-	}
 	if server.DataDir == "" {
 		return fmt.Errorf("%s.data_dir is required", section)
 	}
@@ -136,9 +133,6 @@ func validateKoboldEndpoints(cfg *Config) error {
 }
 
 func validateKoboldProcess(cfg *Config) error {
-	if cfg.Kobold.BinaryPath == "" {
-		return fmt.Errorf("kobold.binary_path is required")
-	}
 	if cfg.Kobold.DataDir == "" {
 		return fmt.Errorf("kobold.data_dir is required")
 	}
@@ -148,10 +142,7 @@ func validateKoboldProcess(cfg *Config) error {
 	return nil
 }
 
-func validateSplitBackendServers(cfg *Config) error {
-	if cfg.Backend.Mode != "llama_sdcpp" {
-		return nil
-	}
+func validateNativeServers(cfg *Config) error {
 	if err := validateNativeServerConfig("llama", cfg.Llama); err != nil {
 		return err
 	}

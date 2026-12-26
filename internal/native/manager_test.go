@@ -165,7 +165,12 @@ func TestNewManagersRejectNonLoopbackAndBindOverrides(t *testing.T) {
 	if _, err := NewLlamaManager(ProcessConfig{BackendURL: "http://192.168.1.20:5002"}); err == nil {
 		t.Fatal("expected non-loopback backend rejection")
 	}
-	if _, err := NewSDCPPManager(ProcessConfig{BackendURL: "http://127.0.0.1:7860", ExtraArgs: []string{"--listen-ip", "0.0.0.0"}}); err == nil {
+	for _, flag := range []string{"--listen-ip", "-l"} {
+		if _, err := NewSDCPPManager(ProcessConfig{BackendURL: "http://127.0.0.1:7860", ExtraArgs: []string{flag, "0.0.0.0"}}); err == nil {
+			t.Fatalf("expected a bind override with %s to be rejected", flag)
+		}
+	}
+	if _, err := NewLlamaManager(ProcessConfig{BackendURL: "http://127.0.0.1:7860", ExtraArgs: []string{"--host", "0.0.0.0"}}); err == nil {
 		t.Fatal("expected bind override rejection")
 	}
 	if _, err := NewLlamaManager(ProcessConfig{BackendURL: "http://127.0.0.1"}); err == nil {
@@ -964,7 +969,7 @@ func TestNativeManagersStartAndStopServerProcessesWithoutRealModels(t *testing.T
 func TestNativeProcessEnvPrependsBinaryDirectory(t *testing.T) {
 	dir := t.TempDir()
 	envName := nativeLibraryPathEnvName()
-	env := nativeProcessEnv(filepath.Join(dir, "sd-server"), []string{envName + "=/existing"})
+	env := ProcessEnv(filepath.Join(dir, "sd-server"), []string{envName + "=/existing"})
 	value := testEnvValue(env, envName)
 	if !strings.HasPrefix(value, dir+string(os.PathListSeparator)) {
 		t.Fatalf("expected %s to start with binary dir, got %q", envName, value)

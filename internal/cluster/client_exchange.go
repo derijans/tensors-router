@@ -18,6 +18,16 @@ func (client *Client) Exchange(ctx context.Context, method string, baseURL strin
 	return client.exchange(ctx, client.client, method, baseURL, path, requestJSON)
 }
 
+func (client *Client) ExchangeWithin(ctx context.Context, method string, baseURL string, path string, requestJSON []byte) (RawResponse, error) {
+	return client.exchange(ctx, client.withoutTimeLimit(), method, baseURL, path, requestJSON)
+}
+
+func (client *Client) withoutTimeLimit() *http.Client {
+	unlimited := *client.client
+	unlimited.Timeout = 0
+	return &unlimited
+}
+
 func (client *Client) exchange(ctx context.Context, httpClient *http.Client, method string, baseURL string, path string, requestJSON []byte) (RawResponse, error) {
 	target, err := client.joinedAllowedURL(baseURL, path)
 	if err != nil {
@@ -39,6 +49,10 @@ func (client *Client) exchange(ctx context.Context, httpClient *http.Client, met
 	}
 	client.setAuthorization(request)
 
+	return send(httpClient, request)
+}
+
+func send(httpClient *http.Client, request *http.Request) (RawResponse, error) {
 	response, err := httpClient.Do(request)
 	if err != nil {
 		return RawResponse{}, err

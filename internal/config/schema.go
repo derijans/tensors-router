@@ -43,7 +43,9 @@ func (cfg *Config) schema() flatyaml.Schema {
 			"scratch_dir": flatyaml.String(&cfg.FFmpeg.ScratchDir),
 		}},
 		"backend": {Fields: flatyaml.Fields{
-			"mode": flatyaml.String(&cfg.Backend.Mode),
+			"mode":                             flatyaml.String(&cfg.Backend.Mode),
+			"force_disable_backend_management": flatyaml.Bool(&cfg.Backend.ForceDisableBackendManagement),
+			"management_dir":                   flatyaml.String(&cfg.Backend.ManagementDir),
 		}},
 		"kobold":      {Fields: koboldFields(&cfg.Kobold)},
 		"llama":       {Fields: nativeServerFields(&cfg.Llama, true)},

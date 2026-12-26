@@ -8,8 +8,8 @@ import (
 
 const koboldPasswordVariable = "KCPP_PASSWORD"
 
-func (manager *Manager) launchCommand() *exec.Cmd {
-	command := exec.Command(manager.config.BinaryPath, manager.LaunchArguments()...)
+func (manager *Manager) launchCommandFor(profile LaunchProfile) *exec.Cmd {
+	command := exec.Command(profile.BinaryPath, manager.launchArgumentsFor(profile)...)
 	command.Env = koboldProcessEnv(os.Environ())
 	return command
 }

@@ -7,7 +7,7 @@ import (
 
 var forbiddenLaunchFlags = []string{"--host", "--port", "--password", "--beavernetkey", "--hordekey"}
 
-func rejectForbiddenLaunchArgs(args []string) error {
+func RejectForbiddenLaunchArgs(args []string) error {
 	for _, argument := range args {
 		if flag, forbidden := forbiddenLaunchFlagFor(argument); forbidden {
 			return fmt.Errorf("extra_args cannot set %s", flag)

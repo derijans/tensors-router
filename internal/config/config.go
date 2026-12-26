@@ -61,7 +61,10 @@ type ModelsConfig struct {
 }
 
 type BackendConfig struct {
-	Mode string
+	Mode                          string
+	ForceDisableBackendManagement bool
+	ManagementDir                 string
+	managementDirConfigured       bool
 }
 
 type MCPConfig struct {

@@ -3,22 +3,21 @@ package config
 import (
 	"fmt"
 	"strings"
-
-	"tensors-router/internal/backendmode"
 )
 
+type configCheck func(*Config) error
+
 func validate(cfg *Config) error {
-	for _, check := range []func(*Config) error{
+	return runChecks(cfg, validateGeneral, validateFileBackends)
+}
+
+func validateGeneral(cfg *Config) error {
+	return runChecks(cfg,
 		validateSecurity,
 		validateServer,
 		validateModels,
-		validateBackendMode,
+		validateConfiguredManagementDir,
 		validateVLLM,
-		validateKoboldEndpoints,
-		validateBackendEndpointUniqueness,
-		validateKoboldProcess,
-		validateSplitBackendServers,
-		validateUpdates,
 		validateClusterRuntime,
 		validateAnalytics,
 		validateDiagnostics,
@@ -26,7 +25,11 @@ func validate(cfg *Config) error {
 		func(cfg *Config) error { return validateLimits(cfg.Limits) },
 		validateMCP,
 		validateClusterMembership,
-	} {
+	)
+}
+
+func runChecks(cfg *Config, checks ...configCheck) error {
+	for _, check := range checks {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -55,13 +58,6 @@ func validateModels(cfg *Config) error {
 	}
 	if cfg.Models.ConcurrentAssetTransfers < 1 {
 		return fmt.Errorf("models.concurrent_asset_transfers must be at least 1")
-	}
-	return nil
-}
-
-func validateBackendMode(cfg *Config) error {
-	if !backendmode.Valid(cfg.Backend.Mode) {
-		return fmt.Errorf("backend.mode must be kobold, llama_sdcpp, or vllm")
 	}
 	return nil
 }

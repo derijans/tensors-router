@@ -10,13 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"tensors-router/internal/backenddiagnostic"
 	"tensors-router/internal/backendendpoint"
+	"tensors-router/internal/backendlaunch"
 	"tensors-router/internal/backendreadiness"
 	"tensors-router/internal/catalog"
 	"tensors-router/internal/ctxmutex"
@@ -34,6 +34,7 @@ type ProcessConfig struct {
 	DataDir        string
 	ExtraArgs      []string
 	HideWindow     bool
+	LaunchProfiles LaunchProfileSource
 	Logging        bool
 	MCP            *mcp.Reconciler
 	VideoFFmpegDir string
@@ -41,11 +42,14 @@ type ProcessConfig struct {
 
 type Manager struct {
 	config          ProcessConfig
+	launchProfiles  LaunchProfileSource
+	launch          backendlaunch.Record[LaunchProfile]
 	endpoint        *backendendpoint.Endpoint
 	readinessPath   string
 	logName         string
 	argumentBuilder argumentBuilder
 	extraArgsFilter func(catalog.RuntimeConfig, []string) []string
+	rejectExtraArgs func([]string) error
 	client          *http.Client
 	lifecycle       ctxmutex.Mutex
 	exitMu          sync.RWMutex
@@ -64,11 +68,11 @@ type Manager struct {
 }
 
 func NewLlamaManager(config ProcessConfig) (*Manager, error) {
-	return newManager(config, "/v1/models", "llama-server.log", llamaArguments)
+	return newManager(config, "/v1/models", "llama-server.log", llamaArguments, rejectBindingArgs)
 }
 
 func NewLlamaEmbeddingsManager(config ProcessConfig) (*Manager, error) {
-	manager, err := newManager(config, "/v1/models", "llama-server-embeddings.log", llamaEmbeddingArguments)
+	manager, err := newManager(config, "/v1/models", "llama-server-embeddings.log", llamaEmbeddingArguments, rejectBindingArgs)
 	if err != nil {
 		return nil, err
 	}
@@ -77,10 +81,7 @@ func NewLlamaEmbeddingsManager(config ProcessConfig) (*Manager, error) {
 }
 
 func NewSDCPPManager(config ProcessConfig) (*Manager, error) {
-	if err := backendendpoint.RejectConflictingArgs(config.ExtraArgs, "--api-key", "--api-key-file"); err != nil {
-		return nil, err
-	}
-	manager, err := newManager(config, "/sdapi/v1/sd-models", "sd-server.log", sdcppArguments)
+	manager, err := newManager(config, "/sdapi/v1/sd-models", "sd-server.log", sdcppArguments, rejectSDCPPExtraArgs)
 	if err != nil {
 		return nil, err
 	}
@@ -89,27 +90,29 @@ func NewSDCPPManager(config ProcessConfig) (*Manager, error) {
 }
 
 func NewWhisperCPPManager(config ProcessConfig) (*Manager, error) {
-	if err := backendendpoint.RejectConflictingArgs(config.ExtraArgs, "--public", "--public-path", "--request-path", "--inference-path", "--convert", "--no-convert", "--tmp-dir"); err != nil {
-		return nil, err
-	}
-	return newManager(config, "/health", "whisper-server.log", whisperCPPArguments)
+	return newManager(config, "/health", "whisper-server.log", whisperCPPArguments, rejectWhisperExtraArgs)
 }
 
-func newManager(config ProcessConfig, readinessPath string, logName string, builder argumentBuilder) (*Manager, error) {
+func newManager(config ProcessConfig, readinessPath string, logName string, builder argumentBuilder, rejectExtraArgs func([]string) error) (*Manager, error) {
 	endpoint, err := backendendpoint.NewEndpoint(config.BackendURL)
 	if err != nil {
 		return nil, err
 	}
-	if err := backendendpoint.RejectConflictingArgs(config.ExtraArgs, "--host", "--port", "--listen-ip", "--listen-port"); err != nil {
-		return nil, err
+	launchProfiles := config.launchProfileSource()
+	if profile, err := launchProfiles.CurrentLaunchProfile(); err == nil {
+		if err := rejectExtraArgs(profile.ExtraArgs); err != nil {
+			return nil, err
+		}
 	}
 	return &Manager{
 		config:          config,
+		launchProfiles:  launchProfiles,
 		endpoint:        endpoint,
 		readinessPath:   readinessPath,
 		logName:         logName,
 		argumentBuilder: builder,
 		extraArgsFilter: identityArgs,
+		rejectExtraArgs: rejectExtraArgs,
 		client: &http.Client{
 			Timeout: 30 * time.Second,
 		},
@@ -121,37 +124,6 @@ func newManager(config ProcessConfig, readinessPath string, logName string, buil
 
 func (manager *Manager) URL() *url.URL {
 	return manager.endpoint.URL()
-}
-
-func (manager *Manager) LaunchArguments(filename string) ([]string, error) {
-	if filename != filepath.Base(filename) {
-		return nil, fmt.Errorf("config filename %q is invalid", filename)
-	}
-	metadata, err := catalog.LoadRuntimeConfig(filepath.Join(manager.config.ConfigDir, filename))
-	if err != nil {
-		return nil, err
-	}
-	host, port := manager.endpoint.HostPort()
-	mcpServersPath := ""
-	if manager.config.MCP != nil {
-		result, err := manager.config.MCP.Reconcile(filename, mcp.BackendLlama)
-		if err != nil {
-			return nil, err
-		}
-		mcpServersPath = result.ServersPath
-	}
-	args, err := manager.argumentBuilder(metadata, launchTarget{
-		modelID:        strings.TrimSuffix(filename, filepath.Ext(filename)),
-		host:           host,
-		port:           port,
-		mcpServersPath: mcpServersPath,
-		videoFFmpegDir: manager.config.VideoFFmpegDir,
-	})
-	if err != nil {
-		return nil, err
-	}
-	args = append(args, manager.extraArgsFilter(metadata, manager.config.ExtraArgs)...)
-	return args, nil
 }
 
 func (manager *Manager) ReloadConfig(ctx context.Context, filename string) error {
@@ -169,13 +141,17 @@ func (manager *Manager) ReloadConfig(ctx context.Context, filename string) error
 	if err := manager.endpoint.Reserve(portalloc.Default()); err != nil {
 		return err
 	}
-	if _, err := manager.LaunchArguments(filename); err != nil {
+	profile, err := manager.currentLaunchProfile()
+	if err != nil {
+		return err
+	}
+	if _, err := manager.launchArgumentsFor(profile, filename); err != nil {
 		return err
 	}
 	if err := manager.stopLocked(ctx); err != nil {
 		return err
 	}
-	return manager.startLocked(ctx, filename)
+	return manager.startLocked(ctx, filename, profile)
 }
 
 func (manager *Manager) Restart(ctx context.Context) error {
@@ -191,13 +167,17 @@ func (manager *Manager) Restart(ctx context.Context) error {
 	if err := manager.endpoint.Reserve(portalloc.Default()); err != nil {
 		return err
 	}
-	if _, err := manager.LaunchArguments(filename); err != nil {
+	profile, err := manager.currentLaunchProfile()
+	if err != nil {
+		return err
+	}
+	if _, err := manager.launchArgumentsFor(profile, filename); err != nil {
 		return err
 	}
 	if err := manager.stopLocked(ctx); err != nil {
 		return err
 	}
-	return manager.startLocked(ctx, filename)
+	return manager.startLocked(ctx, filename, profile)
 }
 
 func (manager *Manager) Unload(ctx context.Context) error {
@@ -237,7 +217,16 @@ const (
 	modelLoadTimeout              = 15 * time.Minute
 )
 
-func (manager *Manager) startLocked(ctx context.Context, filename string) error {
+func (manager *Manager) startLocked(ctx context.Context, filename string, profile LaunchProfile) error {
+	manager.launch.Begin(profile)
+	if err := manager.launchLocked(ctx, filename, profile); err != nil {
+		manager.launch.End()
+		return err
+	}
+	return nil
+}
+
+func (manager *Manager) launchLocked(ctx context.Context, filename string, profile LaunchProfile) error {
 	if err := os.MkdirAll(manager.config.DataDir, 0o755); err != nil {
 		return err
 	}
@@ -254,11 +243,11 @@ func (manager *Manager) startLocked(ctx context.Context, filename string) error 
 		if err := portalloc.CheckAvailable(host, port); err != nil {
 			return err
 		}
-		args, err := manager.LaunchArguments(filename)
+		args, err := manager.launchArgumentsFor(profile, filename)
 		if err != nil {
 			return err
 		}
-		err = manager.spawnLocked(ctx, filename, args)
+		err = manager.spawnLocked(ctx, filename, profile, args)
 		if err == nil {
 			return nil
 		}
@@ -270,7 +259,7 @@ func (manager *Manager) startLocked(ctx context.Context, filename string) error 
 	}
 }
 
-func (manager *Manager) spawnLocked(ctx context.Context, filename string, args []string) error {
+func (manager *Manager) spawnLocked(ctx context.Context, filename string, profile LaunchProfile, args []string) error {
 	var logFile *os.File
 	stdout := io.MultiWriter(manager.capture, manager.captureHub.Stdout())
 	stderr := io.MultiWriter(manager.capture, manager.captureHub.Stderr())
@@ -290,17 +279,17 @@ func (manager *Manager) spawnLocked(ctx context.Context, filename string, args [
 		_ = closeLogFile(logFile)
 		return err
 	}
-	cmd := exec.Command(manager.config.BinaryPath, args...)
-	cmd.Env = nativeProcessEnv(manager.config.BinaryPath, os.Environ())
+	cmd := launchCommand(profile, args)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
-	if err := processcontrol.Start(cmd, processcontrol.Options{HideWindow: manager.config.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true}); err != nil {
+	if err := processcontrol.Start(cmd, processcontrol.Options{HideWindow: profile.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true}); err != nil {
 		revokeAccessKey()
 		_ = closeLogFile(logFile)
 		return err
 	}
 
+	endLaunch := manager.launch.Begin(profile)
 	manager.cmd = cmd
 	manager.exitMu.Lock()
 	manager.exitErr = nil
@@ -315,6 +304,7 @@ func (manager *Manager) spawnLocked(ctx context.Context, filename string, args [
 
 	go func() {
 		err := cmd.Wait()
+		endLaunch()
 		revokeAccessKey()
 		manager.exitMu.Lock()
 		manager.exitErr = err
@@ -347,6 +337,7 @@ func (manager *Manager) stopLocked(ctx context.Context) error {
 	waitDone := manager.waitDone
 	manager.waitDone = nil
 	manager.exitDone = nil
+	defer manager.launch.End()
 
 	if cmd == nil || cmd.Process == nil {
 		if logFile != nil {
@@ -447,57 +438,6 @@ func (manager *Manager) WatchOutput(observe func(loadcapture.Stream, []byte)) fu
 func (manager *Manager) BeginLoadDiagnostic() func(bool) backenddiagnostic.Diagnostic {
 	manager.capture.Begin()
 	return manager.capture.End
-}
-
-func nativeProcessEnv(binaryPath string, baseEnv []string) []string {
-	binaryDir := filepath.Dir(strings.TrimSpace(binaryPath))
-	if binaryDir == "" {
-		return baseEnv
-	}
-	if absoluteDir, err := filepath.Abs(binaryDir); err == nil {
-		binaryDir = absoluteDir
-	}
-	return prependEnvPath(baseEnv, nativeLibraryPathEnvName(), binaryDir)
-}
-
-func nativeLibraryPathEnvName() string {
-	switch runtime.GOOS {
-	case "windows":
-		return "PATH"
-	case "darwin":
-		return "DYLD_LIBRARY_PATH"
-	default:
-		return "LD_LIBRARY_PATH"
-	}
-}
-
-func prependEnvPath(baseEnv []string, name string, path string) []string {
-	if strings.TrimSpace(path) == "" {
-		return baseEnv
-	}
-	prefix := name + "="
-	for index, value := range baseEnv {
-		key, current, ok := strings.Cut(value, "=")
-		if ok && envNameMatches(key, name) {
-			updated := path
-			if current != "" {
-				updated += string(os.PathListSeparator) + current
-			}
-			env := append([]string{}, baseEnv...)
-			env[index] = key + "=" + updated
-			return env
-		}
-	}
-	env := append([]string{}, baseEnv...)
-	env = append(env, prefix+path)
-	return env
-}
-
-func envNameMatches(key string, name string) bool {
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(key, name)
-	}
-	return key == name
 }
 
 func stopManagedProcess(ctx context.Context, cmd *exec.Cmd, waitDone <-chan error) error {

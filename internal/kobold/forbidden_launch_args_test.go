@@ -7,7 +7,7 @@ func TestForbiddenLaunchArgsRejectsRouterOwnedAndWorkerFlags(t *testing.T) {
 		"--host", "--port=5001", "--password", "--password=secret",
 		"--beavernetkey", "--beavernetkey=abc", "--beaver", "--hordekey", "--hordek=abc", " --pass ",
 	} {
-		if err := rejectForbiddenLaunchArgs([]string{"--threads", "4", argument}); err == nil {
+		if err := RejectForbiddenLaunchArgs([]string{"--threads", "4", argument}); err == nil {
 			t.Fatalf("expected %q to be rejected", argument)
 		}
 	}
@@ -15,7 +15,7 @@ func TestForbiddenLaunchArgsRejectsRouterOwnedAndWorkerFlags(t *testing.T) {
 
 func TestForbiddenLaunchArgsAllowsOtherFlags(t *testing.T) {
 	allowed := []string{"--hordemaxctx", "512", "--hordemodelname", "x", "--threads=4", "--adminpassword", "--portable", "secret", "--hostname"}
-	if err := rejectForbiddenLaunchArgs(allowed); err != nil {
+	if err := RejectForbiddenLaunchArgs(allowed); err != nil {
 		t.Fatalf("unexpected rejection: %v", err)
 	}
 }

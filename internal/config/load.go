@@ -20,6 +20,22 @@ func Load(path string) (Config, error) {
 }
 
 func LoadWithOptions(path string, options LoadOptions) (Config, error) {
+	cfg, err := loadUnchecked(path, options)
+	if err != nil {
+		return cfg, err
+	}
+	return cfg, validate(&cfg)
+}
+
+func LoadWithoutBackendChecks(path string, options LoadOptions) (Config, error) {
+	cfg, err := loadUnchecked(path, options)
+	if err != nil {
+		return cfg, err
+	}
+	return cfg, validateGeneral(&cfg)
+}
+
+func loadUnchecked(path string, options LoadOptions) (Config, error) {
 	cfg := Defaults()
 	if strings.TrimSpace(path) == "" {
 		return cfg, fmt.Errorf("router configuration path is required")
@@ -54,5 +70,5 @@ func LoadWithOptions(path string, options LoadOptions) (Config, error) {
 		cfg.Cluster.Token = value
 	}
 
-	return cfg, validate(&cfg)
+	return cfg, resolveManagementDir(&cfg, path)
 }

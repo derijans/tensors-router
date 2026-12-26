@@ -148,9 +148,7 @@ func (client *Client) JSON(ctx context.Context, method string, baseURL string, p
 // cluster.control_timeout, such as loading a model that first has to fetch its
 // assets from a peer. The deadline comes from ctx instead.
 func (client *Client) JSONOperation(ctx context.Context, method string, baseURL string, path string, requestBody any, responseBody any) error {
-	operationClient := *client.client
-	operationClient.Timeout = 0
-	return client.json(ctx, &operationClient, method, baseURL, path, requestBody, responseBody)
+	return client.json(ctx, client.withoutTimeLimit(), method, baseURL, path, requestBody, responseBody)
 }
 
 func (client *Client) json(ctx context.Context, httpClient *http.Client, method string, baseURL string, path string, requestBody any, responseBody any) error {

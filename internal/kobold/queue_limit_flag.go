@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strconv"
 	"sync"
+
+	"tensors-router/internal/backendlaunch"
 )
 
 const (
@@ -26,23 +28,24 @@ func (unsupported *unsupportedQueueLimitFlagError) Unwrap() error {
 	return unsupported.err
 }
 
-func (manager *Manager) queueLimitArguments() []string {
+func (manager *Manager) queueLimitArguments(profile LaunchProfile) []string {
 	manager.state.Lock()
+	_, rejected := manager.queueLimitFlagRejectedBy[profile.Installation()]
+	manager.state.Unlock()
 	flag := queueLimitFlag
-	if manager.queueLimitFlagUnsupported {
+	if rejected {
 		flag = legacyQueueLimitFlag
 	}
-	manager.state.Unlock()
-	return []string{flag, strconv.Itoa(manager.config.Multiuser)}
+	return []string{flag, strconv.Itoa(profile.Multiuser)}
 }
 
-func (manager *Manager) switchToLegacyQueueLimitFlag() bool {
+func (manager *Manager) switchToLegacyQueueLimitFlag(installation backendlaunch.Installation) bool {
 	manager.state.Lock()
 	defer manager.state.Unlock()
-	if manager.queueLimitFlagUnsupported {
+	if _, alreadyRejected := manager.queueLimitFlagRejectedBy[installation]; alreadyRejected {
 		return false
 	}
-	manager.queueLimitFlagUnsupported = true
+	manager.queueLimitFlagRejectedBy[installation] = struct{}{}
 	return true
 }
 

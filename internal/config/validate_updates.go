@@ -121,3 +121,7 @@ func validSHA256Hex(value string) bool {
 	}
 	return true
 }
+
+func (updates UpdatesConfig) CheckSignedFeedAddress() error {
+	return validateTUFRepositoryURL(updates.TUFRepositoryURL)
+}

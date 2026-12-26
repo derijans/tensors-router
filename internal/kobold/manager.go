@@ -20,6 +20,7 @@ import (
 
 	"tensors-router/internal/backenddiagnostic"
 	"tensors-router/internal/backendendpoint"
+	"tensors-router/internal/backendlaunch"
 	"tensors-router/internal/catalog"
 	"tensors-router/internal/ctxmutex"
 	"tensors-router/internal/healthwait"
@@ -40,6 +41,7 @@ type ProcessConfig struct {
 	SkipLauncher    bool
 	NoModel         bool
 	HideWindow      bool
+	LaunchProfiles  LaunchProfileSource
 	Logging         bool
 	MCP             *mcp.Reconciler
 	RequestProfiles catalog.RequestProfilePolicy
@@ -47,6 +49,8 @@ type ProcessConfig struct {
 
 type Manager struct {
 	config          ProcessConfig
+	launchProfiles  LaunchProfileSource
+	launch          backendlaunch.Record[LaunchProfile]
 	endpoint        *backendendpoint.Endpoint
 	adminPassword   string
 	probeClient     *http.Client
@@ -69,7 +73,7 @@ type Manager struct {
 	generated       map[string]struct{}
 	portReleaseWait time.Duration
 
-	queueLimitFlagUnsupported bool
+	queueLimitFlagRejectedBy map[backendlaunch.Installation]struct{}
 }
 
 const embeddingsRole = "embeddings"
@@ -94,11 +98,11 @@ func newManager(config ProcessConfig, role string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := rejectForbiddenLaunchArgs(config.ExtraArgs); err != nil {
-		return nil, err
-	}
-	if config.Multiuser < 1 {
-		config.Multiuser = 1
+	launchProfiles := config.launchProfileSource()
+	if profile, err := launchProfiles.CurrentLaunchProfile(); err == nil {
+		if err := RejectForbiddenLaunchArgs(profile.ExtraArgs); err != nil {
+			return nil, err
+		}
 	}
 
 	adminPassword, err := generateAdminPassword()
@@ -107,9 +111,10 @@ func newManager(config ProcessConfig, role string) (*Manager, error) {
 	}
 
 	return &Manager{
-		config:        config,
-		endpoint:      endpoint,
-		adminPassword: adminPassword,
+		config:         config,
+		launchProfiles: launchProfiles,
+		endpoint:       endpoint,
+		adminPassword:  adminPassword,
 		probeClient: &http.Client{
 			Timeout: 30 * time.Second,
 		},
@@ -119,6 +124,8 @@ func newManager(config ProcessConfig, role string) (*Manager, error) {
 		role:            role,
 		generated:       make(map[string]struct{}),
 		portReleaseWait: stoppedBackendPortReleaseWait,
+
+		queueLimitFlagRejectedBy: make(map[backendlaunch.Installation]struct{}),
 	}, nil
 }
 
@@ -128,76 +135,6 @@ func (manager *Manager) URL() *url.URL {
 
 func (manager *Manager) AdminPassword() string {
 	return manager.adminPassword
-}
-
-func (manager *Manager) LaunchArguments() []string {
-	host, port := manager.endpoint.HostPort()
-	args := []string{
-		"--host", host,
-		"--port", port,
-		"--admin",
-		"--adminpassword", manager.adminPassword,
-		"--admindir", manager.config.ConfigDir,
-	}
-	args = append(args, manager.queueLimitArguments()...)
-	if manager.config.NoModel || manager.forceNoModel || manager.role == embeddingsRole {
-		args = append(args, "--nomodel")
-	}
-	if manager.config.SkipLauncher {
-		args = append(args, "--skiplauncher")
-	}
-	if manager.config.Quiet {
-		args = append(args, "--quiet")
-	}
-	manager.state.Lock()
-	roleArgs := append([]string(nil), manager.roleArgs...)
-	manager.state.Unlock()
-	extraArgs := launchExtraArgs(manager.config.ExtraArgs)
-	if manager.role == embeddingsRole {
-		extraArgs = embeddingLaunchExtraArgs(extraArgs, len(roleArgs) > 0)
-	}
-	args = append(args, extraArgs...)
-	args = append(args, roleArgs...)
-	return args
-}
-
-func launchExtraArgs(args []string) []string {
-	filtered := make([]string, 0, len(args))
-	for _, arg := range args {
-		if arg == "--routermode" {
-			continue
-		}
-		filtered = append(filtered, arg)
-	}
-	return filtered
-}
-
-func embeddingLaunchExtraArgs(args []string, cpu bool) []string {
-	owned := map[string]bool{"--usecpu": true}
-	if cpu {
-		owned["--usecuda"] = true
-		owned["--usecublas"] = true
-		owned["--usevulkan"] = true
-		owned["--gpulayers"] = true
-		owned["--tensor_split"] = true
-		owned["--maingpu"] = true
-	}
-	filtered := make([]string, 0, len(args))
-	for index := 0; index < len(args); index++ {
-		argument := args[index]
-		key := argument
-		if separator := strings.IndexByte(key, '='); separator >= 0 {
-			key = key[:separator]
-		}
-		if !owned[key] {
-			filtered = append(filtered, argument)
-			continue
-		}
-		if argument == key && index+1 < len(args) && !strings.HasPrefix(args[index+1], "--") {
-			index++
-		}
-	}
-	return filtered
 }
 
 func (manager *Manager) Start(ctx context.Context) error {
@@ -219,6 +156,9 @@ func (manager *Manager) startLocked(ctx context.Context) error {
 		if manager.Healthy(ctx) {
 			return nil
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if manager.reloadsActive.Load() > 0 {
 			return manager.waitHealthy(ctx, reloadHealthyTimeout, manager.exitDone)
 		}
@@ -229,6 +169,23 @@ func (manager *Manager) startLocked(ctx context.Context) error {
 		}
 	}
 
+	profile, err := manager.currentLaunchProfile()
+	if err != nil {
+		return err
+	}
+	return manager.startProfileLocked(ctx, profile)
+}
+
+func (manager *Manager) startProfileLocked(ctx context.Context, profile LaunchProfile) error {
+	manager.launch.Begin(profile)
+	if err := manager.launchLocked(ctx, profile); err != nil {
+		manager.launch.End()
+		return err
+	}
+	return nil
+}
+
+func (manager *Manager) launchLocked(ctx context.Context, profile LaunchProfile) error {
 	if err := os.MkdirAll(manager.config.DataDir, 0o755); err != nil {
 		return err
 	}
@@ -245,13 +202,13 @@ func (manager *Manager) startLocked(ctx context.Context) error {
 		if err := portalloc.CheckAvailable(host, port); err != nil {
 			return err
 		}
-		err := manager.spawnLocked(ctx)
+		err := manager.spawnLocked(ctx, profile)
 		if err == nil {
 			return nil
 		}
 		var unsupportedFlag *unsupportedQueueLimitFlagError
-		if errors.As(err, &unsupportedFlag) && manager.switchToLegacyQueueLimitFlag() {
-			log.Printf("koboldcpp at %s rejected %s (added in %s); relaunching with %s", manager.config.BinaryPath, queueLimitFlag, queueLimitFlagMinimumVersion, legacyQueueLimitFlag)
+		if errors.As(err, &unsupportedFlag) && manager.switchToLegacyQueueLimitFlag(profile.Installation()) {
+			log.Printf("koboldcpp at %s rejected %s (added in %s); relaunching with %s", profile.BinaryPath, queueLimitFlag, queueLimitFlagMinimumVersion, legacyQueueLimitFlag)
 			manager.endpoint.Release(portalloc.Default())
 			continue
 		}
@@ -263,7 +220,7 @@ func (manager *Manager) startLocked(ctx context.Context) error {
 	}
 }
 
-func (manager *Manager) spawnLocked(ctx context.Context) error {
+func (manager *Manager) spawnLocked(ctx context.Context, profile LaunchProfile) error {
 	var logFile *os.File
 	queueLimitRejection := &queueLimitFlagRejectionDetector{}
 	stdout := io.MultiWriter(manager.capture, manager.captureHub.Stdout())
@@ -283,15 +240,16 @@ func (manager *Manager) spawnLocked(ctx context.Context) error {
 		stderr = io.MultiWriter(stderr, logFile)
 	}
 
-	cmd := manager.launchCommand()
+	cmd := manager.launchCommandFor(profile)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
-	if err := processcontrol.Start(cmd, processcontrol.Options{HideWindow: manager.config.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true}); err != nil {
+	if err := processcontrol.Start(cmd, processcontrol.Options{HideWindow: profile.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true}); err != nil {
 		_ = closeLogFile(logFile)
 		return err
 	}
 
+	endLaunch := manager.launch.Begin(profile)
 	manager.cmd = cmd
 	manager.exitMu.Lock()
 	manager.exitErr = nil
@@ -305,6 +263,7 @@ func (manager *Manager) spawnLocked(ctx context.Context) error {
 
 	go func() {
 		err := cmd.Wait()
+		endLaunch()
 		manager.exitMu.Lock()
 		manager.exitErr = err
 		manager.exitObserved = true
@@ -362,6 +321,7 @@ func (manager *Manager) stopLocked(ctx context.Context) error {
 	waitDone := manager.waitDone
 	manager.waitDone = nil
 	manager.exitDone = nil
+	defer manager.launch.End()
 
 	if cmd == nil || cmd.Process == nil {
 		if logFile != nil {
