@@ -1,4 +1,5 @@
 import { closestElement } from "../../lib/dom";
+import { openBackendRuntimesOf } from "../backend-runtimes/backend-runtimes-navigation";
 import { onTabActivation } from "../shell/navigation";
 import { refreshInventory } from "../shell/refresh";
 import { runTask } from "../shell/tasks";
@@ -14,6 +15,7 @@ const nodeClickHandlers: readonly (readonly [selector: string, handler: NodeClic
   ["[data-node-backend-init]", button => void initializeSelectedBackend(button.dataset.nodeId || "", button.dataset.backendId || "", button.dataset.profile)],
   ["[data-node-backend-init-cancel]", button => void cancelSelectedBackendInitialization(button.dataset.nodeId || "", button.dataset.backendId || "")],
   ["[data-node-backend-launch-apply]", button => void applyLaunchOptionsTickedInPanel(button)],
+  ["[data-node-backend-runtimes]", button => openBackendRuntimesOf(button.dataset.nodeBackendRuntimes || "")],
   ["[data-node-unload]", unloadRuntimeFromButton],
   ["[data-node-close]", button => collapseNode(button.dataset.nodeId || "")],
   ["[data-node-select]", button => button.dataset.nodeSelect && selectNode(button.dataset.nodeSelect)]

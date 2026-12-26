@@ -4,6 +4,7 @@ import { type SafeHTML, html, setHTML, setOuterHTML } from "../../lib/safe-html"
 import { pluralSuffix } from "../../lib/text";
 import { state } from "../../state/app-state";
 import type { NodeInventory } from "../../types";
+import { backendVersions } from "../backend-runtimes/backend-nodes-data";
 import { inventoryScanNotices } from "./inventory-scan-notices-view";
 import { clusterBuildVersion, nodeCardID, nodeStatePanelID, renderNodeCard } from "./node-card-view";
 import { defaultNodeSlice, nodeExpanded, nodeSlice, reconcileNodeStateSelection } from "./node-slices";
@@ -39,7 +40,7 @@ export function renderNodePanel(nodeID: string): void {
 }
 
 function nodeStatePanel(nodeID: string): SafeHTML {
-  return nodeStatePanelMarkup(nodeID, nodeSlice(nodeID) ?? defaultNodeSlice());
+  return nodeStatePanelMarkup(nodeID, nodeSlice(nodeID) ?? defaultNodeSlice(), backendVersions(state.backendRuntimes.byNode[nodeID]));
 }
 
 function scanNotices(nodes: NodeInventory[]): SafeHTML {

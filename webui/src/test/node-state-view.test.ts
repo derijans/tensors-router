@@ -31,6 +31,15 @@ function snapshot(): NodeState {
 
 const renderNodeStateSnapshot = (...args: Parameters<typeof renderNodeStateSnapshotMarkup>): string => SafeHTML.render(renderNodeStateSnapshotMarkup(...args));
 
+describe("managed backend version", () => {
+  it("shows the version and a link to the Backends tab only for backends the router manages", () => {
+    const html = renderNodeStateSnapshot("node-a", snapshot(), "", "", {"sd-server": "master-1288"});
+
+    expect(html).toContain("Version: master-1288");
+    expect(html.match(/data-node-backend-runtimes="node-a"/g)).toHaveLength(1);
+  });
+});
+
 describe("node state view", () => {
   it("renders escaped values, fixed backend order, and duplicate active model names", () => {
     const html = renderNodeStateSnapshot("node-a", snapshot(), "");

@@ -72,10 +72,11 @@ func (server *Server) BackendUIHandler() http.Handler {
 
 func (server *Server) serveAdminHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api/") {
-		if limitAdminAPIRequestBody(w, r) {
+		route, known := matchingRoute(r)
+		if !route.streamsBody && limitAdminAPIRequestBody(w, r) {
 			return
 		}
-		server.handleAPI(w, r)
+		server.handleAPI(w, r, route, known)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, webUIProxyPrefix) {
@@ -135,7 +136,7 @@ func (server *Server) serveIndex(w http.ResponseWriter) {
 	_, _ = w.Write(content)
 }
 
-func (server *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
+func (server *Server) handleAPI(w http.ResponseWriter, r *http.Request, route apiRoute, known bool) {
 	if r.URL.Path == "/api/login" && r.Method == http.MethodPost {
 		server.handleLogin(w, r)
 		return
@@ -148,13 +149,11 @@ func (server *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		writeWebError(w, http.StatusForbidden, "invalid csrf token")
 		return
 	}
-	for _, route := range apiRoutes {
-		if route.matches(r) {
-			route.handle(server, w, r)
-			return
-		}
+	if !known {
+		writeWebError(w, http.StatusNotFound, messageNotFound)
+		return
 	}
-	writeWebError(w, http.StatusNotFound, messageNotFound)
+	route.handle(server, w, r)
 }
 
 func (server *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -215,7 +214,7 @@ func (server *Server) handleRouterAction(w http.ResponseWriter, r *http.Request,
 }
 
 func (server *Server) proxyRouter(w http.ResponseWriter, r *http.Request, method string, path string) {
-	request, hasBody, ok := server.newRouterProxyRequest(w, r, method, path, false)
+	request, hasBody, ok := server.newRouterProxyRequest(w, r, routerRequest{method: method, path: path, token: server.routerToken()})
 	if !ok {
 		return
 	}
@@ -227,7 +226,7 @@ func (server *Server) proxyRouter(w http.ResponseWriter, r *http.Request, method
 }
 
 func (server *Server) proxyWebUILoad(w http.ResponseWriter, r *http.Request) {
-	request, hasBody, ok := server.newRouterProxyRequest(w, r, http.MethodPost, "/router/v1/site/webuis/load", false)
+	request, hasBody, ok := server.newRouterProxyRequest(w, r, routerRequest{method: http.MethodPost, path: "/router/v1/site/webuis/load", token: server.routerToken()})
 	if !ok {
 		return
 	}
@@ -292,7 +291,7 @@ func (server *Server) proxyRouterWebUI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (server *Server) proxyRouterWebUIPath(w http.ResponseWriter, r *http.Request, path string) {
-	request, _, ok := server.newRouterProxyRequest(w, r, r.Method, path, true)
+	request, _, ok := server.newRouterProxyRequest(w, r, routerRequest{method: r.Method, path: path, token: server.routerToken(), streamBody: true})
 	if !ok {
 		return
 	}
@@ -385,7 +384,14 @@ func (server *Server) authenticationRequired() bool {
 	return server.config.Security.Profile != SecurityProfileTrustedLAN
 }
 
-func (server *Server) newRouterProxyRequest(w http.ResponseWriter, r *http.Request, method string, path string, streamBody bool) (*http.Request, bool, bool) {
+type routerRequest struct {
+	method     string
+	path       string
+	token      string
+	streamBody bool
+}
+
+func (server *Server) newRouterProxyRequest(w http.ResponseWriter, r *http.Request, wanted routerRequest) (*http.Request, bool, bool) {
 	if err := server.router.EnsureStarted(r.Context()); err != nil {
 		writeWebError(w, http.StatusBadGateway, err.Error())
 		return nil, false, false
@@ -393,7 +399,7 @@ func (server *Server) newRouterProxyRequest(w http.ResponseWriter, r *http.Reque
 	var body io.Reader
 	hasBody := false
 	if r.Body != nil {
-		if streamBody {
+		if wanted.streamBody {
 			body = r.Body
 			hasBody = r.ContentLength != 0
 		} else {
@@ -411,20 +417,20 @@ func (server *Server) newRouterProxyRequest(w http.ResponseWriter, r *http.Reque
 			body = bytes.NewReader(content)
 		}
 	}
-	target := strings.TrimRight(server.router.URL(), "/") + path
+	target := strings.TrimRight(server.router.URL(), "/") + wanted.path
 	if strings.TrimSpace(r.URL.RawQuery) != "" {
 		target += "?" + r.URL.RawQuery
 	}
-	request, err := http.NewRequestWithContext(r.Context(), method, target, body)
+	request, err := http.NewRequestWithContext(r.Context(), wanted.method, target, body)
 	if err != nil {
 		writeWebError(w, http.StatusBadRequest, err.Error())
 		return nil, false, false
 	}
-	if streamBody {
+	if wanted.streamBody {
 		request.ContentLength = r.ContentLength
 	}
-	if token := strings.TrimSpace(server.config.Router.Token); token != "" {
-		request.Header.Set("Authorization", "Bearer "+token)
+	if wanted.token != "" {
+		request.Header.Set("Authorization", "Bearer "+wanted.token)
 	}
 	return request, hasBody, true
 }
@@ -432,17 +438,25 @@ func (server *Server) newRouterProxyRequest(w http.ResponseWriter, r *http.Reque
 func (server *Server) forwardRouterProxyRequest(w http.ResponseWriter, request *http.Request, preserveRedirects bool) {
 	client := server.client
 	if preserveRedirects {
-		copiedClient := *server.client
-		copiedClient.CheckRedirect = func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}
-		client = &copiedClient
+		client = server.withoutRedirects()
 	}
 	response, err := client.Do(request)
 	if err != nil {
 		writeWebError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	writeRouterResponse(w, response)
+}
+
+func (server *Server) withoutRedirects() *http.Client {
+	client := *server.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return &client
+}
+
+func writeRouterResponse(w http.ResponseWriter, response *http.Response) {
 	defer response.Body.Close()
 	if response.ContentLength > maxWebUIProxyResponseSize {
 		writeWebError(w, http.StatusBadGateway, "router response body too large")
@@ -501,7 +515,7 @@ func skipRouterWebUIHeader(key string) bool {
 		return true
 	}
 	switch strings.ToLower(key) {
-	case "authorization", "cookie", "forwarded", "proxy-connection", "x-real-ip":
+	case "authorization", "cookie", "forwarded", "proxy-connection", "x-real-ip", strings.ToLower(callerAdminTokenHeader):
 		return true
 	default:
 		lower := strings.ToLower(key)

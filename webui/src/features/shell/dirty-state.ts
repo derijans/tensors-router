@@ -1,10 +1,11 @@
 import { confirmDestructive } from "./dialogs";
 import { state } from "../../state/app-state";
 import { cookElements } from "../cook/cook-elements";
+import { uploadIsRunning } from "../backend-runtimes/backend-uploads-data";
 
 export function registerDirtyStateGuard(): void {
   window.addEventListener("beforeunload", event => {
-    if (!hasDirtyWork()) {
+    if (!hasDirtyWork() && !uploadIsRunning(state.backendRuntimes.uploads)) {
       return;
     }
     event.preventDefault();
@@ -20,6 +21,13 @@ export async function confirmDiscardDirtyWork(action: string): Promise<boolean> 
     return true;
   }
   return confirmDestructive("Discard unsaved work?", `${action} will discard changes that have not been applied.`, "Discard changes");
+}
+
+export async function confirmStoppingUploads(action: string): Promise<boolean> {
+  if (!uploadIsRunning(state.backendRuntimes.uploads)) {
+    return true;
+  }
+  return confirmDestructive("Stop the running upload?", `${action} ends the upload of a backend. The router discards what arrived so far.`, "Stop upload");
 }
 
 export function markSimpleCookClean(): void {

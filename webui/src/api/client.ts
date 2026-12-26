@@ -11,6 +11,10 @@ export function setCsrfToken(token: string): void {
   csrfToken = token;
 }
 
+export function csrfHeaders(): Record<string, string> {
+  return csrfToken ? {"X-CSRF-Token": csrfToken} : {};
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await send(path, options);
   return parseResponse(await response.text()) as T;
@@ -26,18 +30,26 @@ async function send(path: string, options: RequestInit): Promise<Response> {
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  if (csrfToken && options.method && options.method !== "GET") {
-    headers.set("X-CSRF-Token", csrfToken);
+  if (options.method && options.method !== "GET") {
+    Object.entries(csrfHeaders()).forEach(([name, value]) => headers.set(name, value));
   }
   const response = await fetch(path, {...options, headers});
   if (!response.ok) {
-    const text = await response.text();
-    const data = parseResponse(text);
-    const failure = webError(responseErrorMessage(data, text, response.statusText), data);
+    const failure = failureFromResponse(await response.text(), response.statusText);
     reportErrorToConsole(`${options.method ?? "GET"} ${path}`, failure, {status: response.status});
     throw failure;
   }
   return response;
+}
+
+export function failureFromResponse(text: string, statusText: string): WebError {
+  const data = parseResponse(text);
+  return webError(responseErrorMessage(data, text, statusText), data);
+}
+
+export function errorType(error: unknown): string {
+  const type = isWebError(error) ? jsonRecord(jsonRecord(error.data)?.error)?.type : undefined;
+  return typeof type === "string" ? type : "";
 }
 
 export function errorBody(error: unknown): ErrorResponse {
@@ -53,7 +65,7 @@ export function isWebError(error: unknown): error is WebError {
   return error instanceof Error && "data" in error;
 }
 
-function parseResponse(text: string): unknown {
+export function parseResponse(text: string): unknown {
   if (!text) {
     return null;
   }

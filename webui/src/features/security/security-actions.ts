@@ -6,6 +6,7 @@ import {
   deleteSecurityToken,
   downloadSecurityCertificatePEM
 } from "../../api/security-target-api";
+import { adminTokenKeeper } from "../admin-token/admin-token-prompt";
 import { confirmDestructive } from "../shell/dialogs";
 import { pemBlob, pemFilename } from "./security-data";
 import { currentSecurityTarget, displayedSecuritySummary } from "./security-selection";
@@ -17,7 +18,7 @@ export async function deleteToken(id: string, name: string): Promise<void> {
   if (!await confirmDestructive("Delete token?", `Clients and peers that use ${name} on ${securityTargetSubject(target)} lose access immediately.`, "Delete token")) {
     return;
   }
-  await runSecurityChange(`Deleted token ${name}`, () => deleteSecurityToken(target, id));
+  await runSecurityChange(`Deleted token ${name}`, () => adminTokenKeeper.run(adminToken => deleteSecurityToken(target, id, adminToken)));
 }
 
 export async function activateCertificate(id: string, name: string): Promise<void> {

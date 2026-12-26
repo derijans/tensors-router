@@ -44,6 +44,22 @@ export function timestampMillis(value: string): number | undefined {
   return value ? validDate(value)?.getTime() : undefined;
 }
 
+export function formatTimeAgo(value: string, now: Date): string {
+  const past = timestampMillis(value);
+  if (past === undefined) {
+    return value;
+  }
+  const minutes = Math.floor(Math.max(0, now.getTime() - past) / 60_000);
+  if (minutes < 1) {
+    return "just now";
+  }
+  if (minutes < 60) {
+    return `${minutes} min ago`;
+  }
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} h ago` : `${Math.floor(hours / 24)} days ago`;
+}
+
 function validDate(value: string): Date | undefined {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;

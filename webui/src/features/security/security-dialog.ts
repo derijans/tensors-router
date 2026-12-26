@@ -1,4 +1,5 @@
 import { revealClusterTokenSecret } from "../../api/security-api";
+import { adminTokenKeeper } from "../admin-token/admin-token-prompt";
 import { authorities, trustableAuthorities } from "./security-data";
 import { openSecurityDialog } from "./security-dialog-shell";
 import {
@@ -56,6 +57,6 @@ export function openTrustMasterForm(): void {
 }
 
 export async function revealClusterSecret(id: string): Promise<void> {
-  const response = await revealClusterTokenSecret(id);
+  const response = await adminTokenKeeper.run(adminToken => revealClusterTokenSecret(id, adminToken));
   openSecurityDialog(secretRevealMarkup("Cluster token", response.secret, "Every router in the cluster must hold this same value as a cluster token."));
 }

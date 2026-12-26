@@ -4,6 +4,7 @@ import { SafeHTML, html, setHTML } from "../../lib/safe-html";
 import { activateTab, navigableTabs, tabLabel } from "../shell/navigation";
 import { state } from "../../state/app-state";
 import { showSelectedWebUIDialog } from "../webuis/webuis";
+import { openBackendRuntimesOf } from "../backend-runtimes/backend-runtimes-navigation";
 import { buildSearchIndex, searchEntries, searchKindLabels, type SearchEntry, type SearchTarget } from "./search-index-data";
 import { searchElements } from "./search-elements";
 
@@ -71,6 +72,7 @@ function renderResults(): void {
   const index = buildSearchIndex({
     sections: navigableTabs().map(tab => ({tab, label: tabLabel(tab)})),
     nodes: state.inventory?.nodes ?? [],
+    backendRuntimes: Object.values(state.backendRuntimes.byNode),
     models: state.inventory?.models?.length ? state.inventory.models : (state.inventory?.nodes ?? []).flatMap(node => node.models ?? []),
     recipes: state.inventory?.recipes ?? [],
     webuis: state.webuis.data?.data ?? []
@@ -135,6 +137,9 @@ function openTarget(target: SearchTarget): void {
       if (!state.nodes.expanded.includes(target.nodeID)) {
         selectNode(target.nodeID);
       }
+      break;
+    case "backend":
+      openBackendRuntimesOf(target.nodeID);
       break;
     case "model":
       activateTab("models");

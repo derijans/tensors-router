@@ -2,6 +2,7 @@ package webui
 
 import (
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -13,6 +14,8 @@ type apiRoute struct {
 	prefix  bool
 	methods []string
 	handle  apiHandler
+
+	streamsBody bool
 }
 
 func (route apiRoute) matches(r *http.Request) bool {
@@ -25,7 +28,9 @@ func (route apiRoute) matches(r *http.Request) bool {
 	return r.URL.Path == route.path
 }
 
-var apiRoutes = []apiRoute{
+var apiRoutes = slices.Concat(generalRoutes, backendRuntimeRoutes)
+
+var generalRoutes = []apiRoute{
 	handled("/api/session", (*Server).handleSession, http.MethodGet),
 	handled("/api/logout", (*Server).logout, http.MethodPost),
 	handled("/api/router/status", (*Server).writeRouterStatus, http.MethodGet),
@@ -85,7 +90,15 @@ var apiRoutes = []apiRoute{
 	proxied("/api/model-assets/candidates", "/router/v1/site/model-assets/candidates", http.MethodPost),
 	proxied("/api/model-assets/substitute", "/router/v1/site/model-assets/substitute", http.MethodPost),
 	proxiedUnder("/api/model-assets/", "/router/v1/site/model-assets/", http.MethodGet),
-	proxiedUnder("/api/security/", "/router/v1/site/security/", http.MethodGet, http.MethodPost, http.MethodDelete),
+	{path: securityPath, prefix: true, methods: []string{http.MethodGet, http.MethodPost, http.MethodDelete}, handle: (*Server).proxySecurity},
+}
+
+func matchingRoute(r *http.Request) (apiRoute, bool) {
+	index := slices.IndexFunc(apiRoutes, func(route apiRoute) bool { return route.matches(r) })
+	if index < 0 {
+		return apiRoute{}, false
+	}
+	return apiRoutes[index], true
 }
 
 func handled(path string, handle apiHandler, methods ...string) apiRoute {
@@ -100,8 +113,13 @@ func proxied(path string, target string, methods ...string) apiRoute {
 
 func proxiedUnder(prefix string, targetPrefix string, methods ...string) apiRoute {
 	return apiRoute{path: prefix, prefix: true, methods: methods, handle: func(server *Server, w http.ResponseWriter, r *http.Request) {
-		server.proxyRouter(w, r, r.Method, targetPrefix+strings.TrimPrefix(r.URL.Path, prefix))
+		server.proxyRouter(w, r, r.Method, routerPathUnder(targetPrefix, r, prefix))
 	}}
+}
+
+func routerPathUnder(targetPrefix string, r *http.Request, prefix string) string {
+	target := url.URL{Path: targetPrefix + strings.TrimPrefix(r.URL.Path, prefix)}
+	return target.EscapedPath()
 }
 
 func routerAction(action string) apiHandler {

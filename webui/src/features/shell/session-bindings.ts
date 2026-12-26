@@ -3,7 +3,8 @@ import { setCsrfToken } from "../../api/client";
 import { refreshAll } from "./refresh";
 import { clearConversionWarnings } from "../cook/conversions";
 import { confirmDestructive } from "./dialogs";
-import { confirmDiscardDirtyWork, markConstructorClean, markSimpleCookClean } from "./dirty-state";
+import { confirmDiscardDirtyWork, confirmStoppingUploads, markConstructorClean, markSimpleCookClean } from "./dirty-state";
+import { stopBackendRuntimes } from "../backend-runtimes/backend-runtimes";
 import { stopNodeStatePolling } from "../nodes/nodes-polling";
 import { stopOverviewPolling } from "../overview/overview";
 import { renderRouterStatus, showApp, showLogin } from "./render-dashboard";
@@ -21,7 +22,7 @@ export function bindSession(): void {
     void submitLogin();
   });
   shellElements.logoutButton.addEventListener("click", () => runTask(async () => {
-    if (await confirmDiscardDirtyWork("Logging out")) {
+    if (await confirmDiscardDirtyWork("Logging out") && await confirmStoppingUploads("Logging out")) {
       await handleLogout();
     }
   }, "logout", "session", "Logging out…"));
@@ -61,6 +62,7 @@ async function submitLogin(): Promise<void> {
 }
 
 async function handleLogout(): Promise<void> {
+  stopBackendRuntimes();
   await logout();
   stopNodeStatePolling();
   stopOverviewPolling();

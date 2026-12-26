@@ -1,3 +1,4 @@
+import { adminTokenHeader } from "./admin-token";
 import { api, apiBlob } from "./client";
 import { securityResourcePath, securityTargetPath } from "./security-paths";
 import type {
@@ -12,24 +13,24 @@ import type {
   SecurityTokenCreatedResponse
 } from "../types";
 
-function post<T>(target: SecurityTarget, path: string, body: unknown): Promise<T> {
-  return api<T>(`${securityTargetPath(target)}${path}`, {method: "POST", body: JSON.stringify(body)});
+function post<T>(target: SecurityTarget, path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
+  return api<T>(`${securityTargetPath(target)}${path}`, {method: "POST", body: JSON.stringify(body), headers});
 }
 
-function remove(target: SecurityTarget, path: string): Promise<null> {
-  return api<null>(`${securityTargetPath(target)}${path}`, {method: "DELETE"});
+function remove(target: SecurityTarget, path: string, headers: Record<string, string> = {}): Promise<null> {
+  return api<null>(`${securityTargetPath(target)}${path}`, {method: "DELETE", headers});
 }
 
 export function getSecuritySummary(target: SecurityTarget): Promise<SecuritySummary> {
   return api<SecuritySummary>(`${securityTargetPath(target)}/summary`);
 }
 
-export function createSecurityToken(target: SecurityTarget, request: SecurityTokenCreateRequest): Promise<SecurityTokenCreatedResponse> {
-  return post<SecurityTokenCreatedResponse>(target, "/tokens", request);
+export function createSecurityToken(target: SecurityTarget, request: SecurityTokenCreateRequest, adminToken: string): Promise<SecurityTokenCreatedResponse> {
+  return post<SecurityTokenCreatedResponse>(target, "/tokens", request, adminTokenHeader(adminToken));
 }
 
-export function deleteSecurityToken(target: SecurityTarget, id: string): Promise<null> {
-  return remove(target, securityResourcePath("tokens", id));
+export function deleteSecurityToken(target: SecurityTarget, id: string, adminToken: string): Promise<null> {
+  return remove(target, securityResourcePath("tokens", id), adminTokenHeader(adminToken));
 }
 
 export function generateSecurityIdentity(target: SecurityTarget, request: SecurityIdentityGenerateRequest): Promise<SecurityCertificate> {

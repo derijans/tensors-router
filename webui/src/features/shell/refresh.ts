@@ -11,10 +11,12 @@ import { renderInventory, renderRouterStatus } from "./render-dashboard";
 import { state } from "../../state/app-state";
 import { loadWebUIs } from "../webuis/webuis";
 import { loadSecurity } from "../security/security";
+import { refreshBackendRuntimes } from "../backend-runtimes/backend-runtimes";
 
 export async function refreshAll(): Promise<void> {
   await refreshRouterStatus();
   await refreshInventory(state.activeTab === "models");
+  refreshBackendRuntimes();
   await loadWebUIs();
   await loadSecurity();
   await loadAnalytics();

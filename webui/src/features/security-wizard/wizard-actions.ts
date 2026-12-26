@@ -4,6 +4,7 @@ import { createSecurityCertificateRequest, createSecurityToken } from "../../api
 import { issueFromAuthority, switchProfileToSecure } from "../../api/security-wizard-api";
 import { errorMessage } from "../../lib/errors";
 import type { SecurityCertificate, SecurityRequestKind } from "../../types";
+import { adminTokenKeeper } from "../admin-token/admin-token-prompt";
 import { confirmDestructive } from "../shell/dialogs";
 import { signsOnMaster } from "./wizard-authority-data";
 import { wizardCertificateHosts } from "./wizard-certificate-hosts-data";
@@ -71,7 +72,8 @@ export async function createWizardAuthority(): Promise<void> {
 
 async function createMasterClusterToken(report: WizardNodeReport): Promise<string> {
   const taken = report.summary?.tokens.map(token => token.name) ?? [];
-  const created = await createSecurityToken(report.node.target, {name: availableName("cluster", taken), role: "cluster", value: ""});
+  const request = {name: availableName("cluster", taken), role: "cluster", value: ""} as const;
+  const created = await adminTokenKeeper.run(adminToken => createSecurityToken(report.node.target, request, adminToken));
   return `Created cluster token ${created.token.name}.`;
 }
 

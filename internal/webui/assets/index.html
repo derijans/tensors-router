@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tensors Router</title>
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
-  <script type="module" crossorigin src="/assets/index-CRZNRmfT.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CQ9dQMb2.css">
+  <script type="module" crossorigin src="/assets/index-CPoS4f3f.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-DUA6jjrP.css">
 </head>
 <body>
   <svg class="icon-sprite" aria-hidden="true">
@@ -30,6 +30,7 @@
     <symbol id="icon-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
     <symbol id="icon-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
     <symbol id="icon-bolt" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12z"/></symbol>
+    <symbol id="icon-backends" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v6.2c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8V5.5M4 11.7v6.2c0 1.5 3.6 2.8 8 2.8 1 0 2-.1 2.9-.2M18 17v5M15.5 19.5 18 22l2.5-2.5"/></symbol>
     <symbol id="icon-security" viewBox="0 0 24 24"><path d="M12 2.8 19.5 6v5.6c0 4.4-3.2 8.3-7.5 9.6-4.3-1.3-7.5-5.2-7.5-9.6V6z"/><path d="m8.8 12 2.2 2.2 4.4-4.4"/></symbol>
   </svg>
 
@@ -58,6 +59,7 @@
         <nav class="rail-nav" aria-label="Sections">
           <button class="rail-item active" type="button" data-tab="overview"><svg class="icon"><use href="#icon-overview"/></svg><span>Overview</span></button>
           <button class="rail-item" type="button" data-tab="nodes"><svg class="icon"><use href="#icon-nodes"/></svg><span>Nodes</span></button>
+          <button class="rail-item" type="button" data-tab="backends"><svg class="icon"><use href="#icon-backends"/></svg><span>Backends</span><i id="backendsFlag" class="rail-flag tone-info" title="A backend update is available" hidden></i></button>
           <button class="rail-item" type="button" data-tab="models"><svg class="icon"><use href="#icon-models"/></svg><span>Models</span></button>
           <button class="rail-item" type="button" data-tab="webuis"><svg class="icon"><use href="#icon-webuis"/></svg><span>WebUIs</span></button>
           <button class="rail-item" type="button" data-tab="lending"><svg class="icon"><use href="#icon-lending"/></svg><span>Lending</span></button>
@@ -166,6 +168,21 @@
           <div id="nodesScanNotices" class="inventory-notices"></div>
           <div id="nodesGrid" class="node-card-grid"></div>
           <div id="nodesDetail" class="node-detail-stack"></div>
+        </section>
+
+        <section class="tab-panel" data-panel="backends">
+          <header class="panel-head">
+            <div class="panel-title">
+              <h2>Backend runtimes</h2>
+              <p class="muted">The backend programs of one node: versions, sources, updates and settings.</p>
+            </div>
+            <div id="backendNodePicker" class="panel-actions" hidden>
+              <label>Node<select id="backendNodeSelect" class="backend-node-select"></select></label>
+            </div>
+          </header>
+          <div id="backendRuntimesStatus" class="backend-status"></div>
+          <article id="backendManagement" class="card backend-management" tabindex="-1" aria-label="Management" hidden></article>
+          <div id="backendRuntimesCards" class="backend-cards"></div>
         </section>
 
         <section class="tab-panel" data-panel="webuis">
@@ -758,6 +775,26 @@
   <dialog id="securityDialog" class="dialog">
     <div id="securityDialogBody"></div>
     <p id="securityDialogStatus" class="dialog-status"></p>
+  </dialog>
+
+  <dialog id="backendRuntimesDialog" class="dialog" aria-labelledby="backendRuntimesDialogTitle">
+    <div id="backendRuntimesDialogBody"></div>
+    <p id="backendRuntimesDialogStatus" class="dialog-status" role="status"></p>
+  </dialog>
+
+  <dialog id="adminTokenDialog" class="dialog safety-dialog" aria-labelledby="adminTokenTitle">
+    <div>
+      <h2 id="adminTokenTitle">Admin token needed</h2>
+      <p id="adminTokenReason" class="dialog-warning"></p>
+      <form id="adminTokenForm" class="backend-form">
+        <label>Admin token of the router<input id="adminTokenInput" type="password" autocomplete="off" required></label>
+        <p class="dialog-note">The token is kept only until you log out or reload this page.</p>
+        <div class="dialog-actions">
+          <button id="adminTokenCancelButton" type="button">Cancel</button>
+          <button class="primary" type="submit">Continue</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <dialog id="safetyDialog" class="dialog safety-dialog">

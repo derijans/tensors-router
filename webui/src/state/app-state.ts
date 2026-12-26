@@ -117,6 +117,17 @@ export const state: AppState = {
     error: "",
     action: ""
   },
+  backendRuntimes: {
+    nodeID: "",
+    overview: null,
+    failure: null,
+    loading: false,
+    notImported: [],
+    actionErrors: {},
+    fullHistories: [],
+    byNode: {},
+    uploads: []
+  },
   downloads: {
     available: false,
     capabilities: null,

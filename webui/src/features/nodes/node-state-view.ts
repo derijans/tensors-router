@@ -8,15 +8,17 @@ import { nodeBackendActionKey, nodeUnloadKey } from "./node-action-keys-data";
 import { mutedText } from "../../ui/text";
 import { lifecycleTone } from "./nodes-data";
 import { renderBackendLifecycle, renderLaunchOptions, renderRuntimeIdentity } from "./node-backend-lifecycle-view";
-import { button } from "../../ui/buttons";
+import { button, linkButton } from "../../ui/buttons";
 
 const backendOrder = ["koboldcpp", "llama-server", "vllm", "sd-server", "whisper-server"];
 
-export function renderNodeStateSnapshot(nodeID: string, snapshot: NodeState, pendingUnload: string, pendingBackendAction = ""): SafeHTML {
+export type ManagedBackendVersions = Readonly<Record<string, string>>;
+
+export function renderNodeStateSnapshot(nodeID: string, snapshot: NodeState, pendingUnload: string, pendingBackendAction = "", managedVersions: ManagedBackendVersions = {}): SafeHTML {
   const backends = [...(snapshot.backends || [])].sort((left, right) => backendRank(left.id) - backendRank(right.id));
   return html`
     <div class="node-state-backends">
-      ${backends.length > 0 ? html`${backends.map(backend => renderBackend(nodeID, backend, pendingUnload, pendingBackendAction))}` : mutedText("No backend binaries detected.", "p", "node-state-empty")}
+      ${backends.length > 0 ? html`${backends.map(backend => renderBackend(nodeID, backend, pendingUnload, pendingBackendAction, managedVersions[backend.id]))}` : mutedText("No backend binaries detected.", "p", "node-state-empty")}
     </div>
     ${renderRequestSections(snapshot)}
     ${renderFFmpegAvailability(snapshot)}
@@ -91,7 +93,7 @@ function renderFFmpegAvailability(snapshot: NodeState): SafeHTML {
   `;
 }
 
-function renderBackend(nodeID: string, backend: NodeStateBackend, pendingUnload: string, pendingBackendAction: string): SafeHTML {
+function renderBackend(nodeID: string, backend: NodeStateBackend, pendingUnload: string, pendingBackendAction: string, managedVersion: string | undefined): SafeHTML {
   const initializationPending = pendingBackendAction === nodeBackendActionKey("init", backend.id);
   const cancellationPending = pendingBackendAction === nodeBackendActionKey("cancel", backend.id);
   const lifecycleState = initializationPending ? "initializing" : backend.lifecycle_state || "ready";
@@ -104,8 +106,18 @@ function renderBackend(nodeID: string, backend: NodeStateBackend, pendingUnload:
           ${badge(lifecycleState, lifecycleTone(lifecycleState))}
         </div>
       </div>
+      ${managedVersion === undefined ? emptyHTML : renderManagedVersion(nodeID, backend, managedVersion)}
       ${lifecycleState === "ready" ? renderReadyBackend(nodeID, backend, pendingUnload) : renderBackendLifecycle(nodeID, backend, lifecycleState, cancellationPending)}
     </article>
+  `;
+}
+
+function renderManagedVersion(nodeID: string, backend: NodeStateBackend, version: string): SafeHTML {
+  return html`
+    <div class="node-backend-runtime">
+      ${version ? mutedText(`Version: ${version}`) : emptyHTML}
+      ${linkButton("Manage backend", {"data-node-backend-runtimes": nodeID, "aria-label": `Manage ${backend.display_name} on ${nodeID}`})}
+    </div>
   `;
 }
 

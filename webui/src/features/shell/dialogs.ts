@@ -48,6 +48,27 @@ export async function confirmDestructive(title: string, message: string, confirm
   return choice === "confirm";
 }
 
+export interface ActionConfirmation {
+  title: string;
+  message: string;
+  details: SafeHTML;
+  confirmLabel: string;
+  danger?: boolean;
+}
+
+export async function confirmAction(confirmation: ActionConfirmation): Promise<boolean> {
+  const choice = await showDialog({
+    title: confirmation.title,
+    message: confirmation.message,
+    details: confirmation.details,
+    choices: [
+      {label: "Cancel", value: "cancel"},
+      {label: confirmation.confirmLabel, value: "confirm", danger: confirmation.danger ?? false}
+    ]
+  });
+  return choice === "confirm";
+}
+
 export async function reviewConversions(warnings: ConversionWarning[]): Promise<boolean> {
   const rows = html`${warnings.map(conversionRow)}`;
   const choice = await showDialog({

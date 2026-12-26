@@ -5,6 +5,7 @@ import {
   installSignedSecurityCertificate
 } from "../../api/security-target-api";
 import type { SecurityTarget } from "../../types";
+import { adminTokenKeeper } from "../admin-token/admin-token-prompt";
 import { isRequestKind, isTokenRole, parseHosts } from "./security-data";
 import { closeSecurityDialog, formChecked, formText, openSecurityDialog } from "./security-dialog-shell";
 import type { SecurityFormSubmitter } from "./security-form-submitter";
@@ -18,7 +19,7 @@ async function submitToken(values: FormData, target: SecurityTarget): Promise<vo
     throw new Error("Choose a token role.");
   }
   const request = {name: formText(values, "name"), role, value: formText(values, "value")};
-  const created = await runSecurityChange(`Created token ${request.name}`, () => createSecurityToken(target, request));
+  const created = await runSecurityChange(`Created token ${request.name}`, () => adminTokenKeeper.run(adminToken => createSecurityToken(target, request, adminToken)));
   if (request.value !== "") {
     closeSecurityDialog();
     return;

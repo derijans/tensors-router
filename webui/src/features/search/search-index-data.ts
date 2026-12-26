@@ -1,12 +1,15 @@
-import type { Model, NodeInventory, Recipe, WebUIEntry } from "../../types";
+import type { BackendRuntimesResponse, Model, NodeInventory, Recipe, WebUIEntry } from "../../types";
 
-export const searchKinds = ["section", "node", "model", "recipe", "webui"] as const;
+import { backendVersions } from "../backend-runtimes/backend-nodes-data";
+
+export const searchKinds = ["section", "node", "backend", "model", "recipe", "webui"] as const;
 
 export type SearchKind = typeof searchKinds[number];
 
 export const searchKindLabels: Record<SearchKind, string> = {
   section: "Sections",
   node: "Nodes",
+  backend: "Backends",
   model: "Models",
   recipe: "Recipes",
   webui: "WebUIs"
@@ -15,6 +18,7 @@ export const searchKindLabels: Record<SearchKind, string> = {
 export type SearchTarget =
   | {kind: "section"; tab: string}
   | {kind: "node"; nodeID: string}
+  | {kind: "backend"; nodeID: string}
   | {kind: "model"; modelID: string}
   | {kind: "recipe"; recipeID: string}
   | {kind: "webui"; webuiID: string};
@@ -29,6 +33,7 @@ export interface SearchEntry {
 export interface SearchSources {
   sections: readonly {tab: string; label: string}[];
   nodes: readonly NodeInventory[];
+  backendRuntimes: readonly BackendRuntimesResponse[];
   models: readonly Model[];
   recipes: readonly Recipe[];
   webuis: readonly WebUIEntry[];
@@ -45,6 +50,7 @@ export function buildSearchIndex(sources: SearchSources): SearchEntry[] {
       detail: [node.role, node.backend_mode, node.node_url].filter(Boolean).join(" · "),
       target: {kind: "node", nodeID: node.node_id}
     })),
+    ...sources.backendRuntimes.flatMap(backendEntries),
     ...sources.models.map((model): SearchEntry => ({
       kind: "model",
       label: model.public_id || model.local_id,
@@ -64,6 +70,16 @@ export function buildSearchIndex(sources: SearchSources): SearchEntry[] {
       target: {kind: "webui", webuiID: webui.id}
     }))
   ];
+}
+
+function backendEntries(overview: BackendRuntimesResponse): SearchEntry[] {
+  const versions = backendVersions(overview);
+  return overview.backends.map(backend => ({
+    kind: "backend",
+    label: backend.display_name,
+    detail: [overview.node_id, versions[backend.id], backend.id].filter(Boolean).join(" · "),
+    target: {kind: "backend", nodeID: overview.node_id}
+  }));
 }
 
 export function searchEntries(index: readonly SearchEntry[], query: string): SearchEntry[] {

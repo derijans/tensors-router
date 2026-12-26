@@ -14,3 +14,4 @@ export type * from "./api/load-diagnostics";
 export type * from "./api/memory-fit";
 export type * from "./api/model-assets";
 export type * from "./api/security";
+export type * from "./api/backend-runtimes";

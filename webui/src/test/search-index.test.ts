@@ -7,7 +7,7 @@ function model(publicID: string, nodeID = "atlas"): Model {
 }
 
 function sources(overrides: Partial<SearchSources> = {}): SearchSources {
-  return {sections: [], nodes: [], models: [], recipes: [], webuis: [], ...overrides};
+  return {sections: [], nodes: [], backendRuntimes: [], models: [], recipes: [], webuis: [], ...overrides};
 }
 
 describe("global search", () => {

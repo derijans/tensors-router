@@ -1,4 +1,4 @@
-import type { NodeMemoryFit, AnalyticsQuery, AnalyticsResponse, LoadCaptureAttempt, LoadCaptureDetailResponse, LoadCaptureListResponse, LoadCaptureOutputChunk, LoadCaptureQuery, LoadErrorRecord, BenchmarkRecord, BenchmarkSection, BenchmarkType, DownloadCapabilitiesResponse, DownloadLibraryResponse, DownloadPlan, InventoryResponse, NodeState, RouterProcessStatus, RoutingLane, RoutingLinksResponse, SecuritySummary, WebUICatalogResponse } from "../api";
+import type { NodeMemoryFit, AnalyticsQuery, AnalyticsResponse, LoadCaptureAttempt, LoadCaptureDetailResponse, LoadCaptureListResponse, LoadCaptureOutputChunk, LoadCaptureQuery, LoadErrorRecord, BenchmarkRecord, BenchmarkSection, BenchmarkType, DownloadCapabilitiesResponse, DownloadLibraryResponse, DownloadPlan, InventoryResponse, NodeState, RouterProcessStatus, RoutingLane, RoutingLinksResponse, SecuritySummary, WebUICatalogResponse, BackendRuntimesResponse } from "../api";
 import type { ModelColumnChoices } from "../../features/models/model-columns-data";
 import type { ConversionWarning, OperationStatus, OverviewPeriod } from "./common";
 import type { ConstructorDraft, CookMode, PaletteName, PalettePayload, SimpleCookDraft } from "./cook";
@@ -13,6 +13,16 @@ export interface NodeRuntimeSlice {
   pollTimer: number | null;
   pendingUnload: string;
   pendingBackendAction: string;
+}
+
+export interface RunningBackendUpload {
+  id: number;
+  nodeID: string;
+  nodeName: string;
+  backendID: string;
+  fileName: string;
+  sentBytes: number;
+  totalBytes: number;
 }
 
 export interface AppState {
@@ -99,6 +109,17 @@ export interface AppState {
     loading: boolean;
     error: string;
     action: string;
+  };
+  backendRuntimes: {
+    nodeID: string;
+    overview: BackendRuntimesResponse | null;
+    failure: {type: string; message: string} | null;
+    loading: boolean;
+    notImported: string[];
+    actionErrors: Record<string, string>;
+    fullHistories: string[];
+    byNode: Record<string, BackendRuntimesResponse>;
+    uploads: RunningBackendUpload[];
   };
   downloads: {
     available: boolean;

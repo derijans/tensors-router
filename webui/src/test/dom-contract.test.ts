@@ -44,6 +44,24 @@ describe("lending tab DOM contract", () => {
   });
 });
 
+describe("backend runtimes tab DOM contract", () => {
+  it("offers the Backends tab right after Nodes, with a flag that starts hidden", () => {
+    const tabs = [...page.matchAll(/data-tab="([^"]+)"/g)].map(match => match[1]);
+    expect(tabs[tabs.indexOf("nodes") + 1]).toBe("backends");
+    expect(page).toContain('data-panel="backends"');
+    expect(page).toMatch(/<i id="backendsFlag"[^>]*\bhidden\b/);
+  });
+
+  it("renders the node picker as a select inside a section that starts hidden", () => {
+    expect(tagNameForID("backendNodeSelect")).toBe("select");
+    expect(page).toMatch(/<div id="backendNodePicker"[^>]*\bhidden\b/);
+  });
+
+  it("takes the admin token in a password field that the browser does not fill in", () => {
+    expect(page).toMatch(/<input id="adminTokenInput" type="password" autocomplete="off"/);
+  });
+});
+
 describe("security tab DOM contract", () => {
   it("renders the router picker as a select inside a section that starts hidden", () => {
     expect(tagNameForID("securityNodeSelect")).toBe("select");

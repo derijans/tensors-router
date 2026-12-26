@@ -4,7 +4,7 @@ import { state } from "../../state/app-state";
 import { errorText } from "../../ui/text";
 import { shellElements } from "./shell-elements";
 
-const modelMutationGroups = new Set(["router", "cook", "cook-selection", "webui", "benchmark"]);
+const modelMutationGroups = new Set(["router", "backends", "cook", "cook-selection", "webui", "benchmark"]);
 const unavailableAttribute = "data-unavailable";
 
 type OperationControl = HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -74,14 +74,18 @@ export function groupPending(group: string): boolean {
   return Object.values(state.operations).some(operation => operation.pending && operationGroupsConflict(group, operation.group));
 }
 
-function renderOperations(): void {
-  const operations = Object.values(state.operations);
-  const pendingGroups = operations.filter(operation => operation.pending).map(operation => operation.group);
-  document.querySelectorAll<HTMLElement>("[data-operation-group]").forEach(element => {
+export function syncOperationControls(root: ParentNode): void {
+  const pendingGroups = Object.values(state.operations).filter(operation => operation.pending).map(operation => operation.group);
+  root.querySelectorAll<HTMLElement>("[data-operation-group]").forEach(element => {
     if (element instanceof HTMLButtonElement || element instanceof HTMLInputElement || element instanceof HTMLSelectElement) {
       element.disabled = element.hasAttribute(unavailableAttribute) || pendingGroups.some(group => operationGroupsConflict(element.dataset.operationGroup || "", group));
     }
   });
+}
+
+function renderOperations(): void {
+  const operations = Object.values(state.operations);
+  syncOperationControls(document);
   const pending = operations.find(operation => operation.pending);
   if (pending) {
     setHTML(shellElements.operationStatus, html`<span>${pending.label}</span>`);

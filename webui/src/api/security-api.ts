@@ -1,3 +1,4 @@
+import { adminTokenHeader } from "./admin-token";
 import { api } from "./client";
 import { securityResourcePath, securityTargetPath } from "./security-paths";
 import type {
@@ -20,8 +21,8 @@ export function switchSecurityProfileToSecure(): Promise<SecurityStatus> {
   return post<SecurityStatus>("/profile", {});
 }
 
-export function revealClusterTokenSecret(id: string): Promise<SecurityTokenSecretResponse> {
-  return api<SecurityTokenSecretResponse>(`${localBase}${securityResourcePath("tokens", id, "secret")}`);
+export function revealClusterTokenSecret(id: string, adminToken: string): Promise<SecurityTokenSecretResponse> {
+  return api<SecurityTokenSecretResponse>(`${localBase}${securityResourcePath("tokens", id, "secret")}`, {headers: adminTokenHeader(adminToken)});
 }
 
 export function importSecurityCertificate(request: SecurityCertificateImportRequest): Promise<SecurityCertificate> {
