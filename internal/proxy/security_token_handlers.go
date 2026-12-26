@@ -31,7 +31,9 @@ func (admin *securityAdmin) handleTokens(w http.ResponseWriter, r *http.Request)
 	case http.MethodGet:
 		admin.writeTokens(w, r)
 	case http.MethodPost:
-		admin.createToken(w, r)
+		if !admin.refuseTokenAccess(w, r) {
+			admin.createToken(w, r)
+		}
 	default:
 		writeMethodNotAllowed(w)
 	}
@@ -69,6 +71,9 @@ func (admin *securityAdmin) createToken(w http.ResponseWriter, r *http.Request) 
 }
 
 func (admin *securityAdmin) handleToken(w http.ResponseWriter, r *http.Request) {
+	if admin.refuseTokenAccess(w, r) {
+		return
+	}
 	id, action := resourceIDAndAction(r.URL.Path, securityTokensPath)
 	switch {
 	case action == "" && r.Method == http.MethodDelete:

@@ -12,7 +12,7 @@ import (
 func newNodeProfileTestRoutes(t *testing.T, spy *profileFileSpy) (*routeTable, *credentialstore.Live) {
 	t.Helper()
 	live := openTestCredentials(t)
-	admin := newSecurityAdmin(SecurityConfig{Credentials: live, Profile: spy.control()}, "worker")
+	admin := newSecurityAdmin(SecurityConfig{Credentials: live, Profile: spy.control(), ManagedByMaster: true}, "worker")
 	acceptAnyClusterCaller := func(http.ResponseWriter, *http.Request) bool { return true }
 	return newRouteTable(acceptAnyClusterCaller, admin.nodeRoutes(), admin.routes()), live
 }
@@ -39,7 +39,7 @@ func TestNodeProfileSwitchRequiresTheClusterTokenTheMasterKeepsUsing(t *testing.
 	spy := &profileFileSpy{}
 	routes, live := newNodeProfileTestRoutes(t, spy)
 	storeClusterToken(t, live, securityTestClusterToken)
-	adminSecret := createAdminToken(t, routes)
+	_, adminSecret := storeToken(t, live, "ops", credentialstore.RoleAdmin)
 
 	for _, bearer := range []string{"", adminSecret, "not-a-cluster-token"} {
 		if code, _, body := switchNodeProfile(routes, bearer); code != http.StatusConflict || spy.writes != 0 {

@@ -23,6 +23,9 @@ func (admin *securityAdmin) routes() []routing.Route {
 }
 
 func (admin *securityAdmin) nodeRoutes() []routing.Route {
+	if !admin.managedByMaster {
+		return nil
+	}
 	tokensPath := securityNodePath + "/tokens"
 	certificatesPath := securityNodePath + "/certificates"
 	nodeOnly := []routing.Route{

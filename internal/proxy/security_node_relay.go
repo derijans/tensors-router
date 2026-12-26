@@ -47,6 +47,9 @@ func (relay *securityNodeRelay) handle(w http.ResponseWriter, r *http.Request) {
 		openai.WriteError(w, http.StatusNotFound, "not_found", fmt.Sprintf("unknown node %q", nodeID))
 		return
 	}
+	if relayTouchesTokens(suffix) && refuseOnceAdminTokenExists(w, r, relay.credentials) {
+		return
+	}
 	requestJSON, ok := readSecurityRelayBody(w, r)
 	if !ok {
 		return

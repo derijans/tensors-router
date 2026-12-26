@@ -45,7 +45,7 @@ func TestSecurityAPIShowsTokenSecretOnlyAtCreation(t *testing.T) {
 	if strings.Contains(listed.Body.String(), response.Secret) {
 		t.Fatal("token list leaked the secret")
 	}
-	revealed := securityRequest(t, routes, http.MethodGet, securityTokensPath+"/"+response.Token.ID+"/secret", "")
+	revealed := serveSecurityRequest(http.HandlerFunc(routes.serve), http.MethodGet, securityTokensPath+"/"+response.Token.ID+"/secret", "", response.Secret)
 	if revealed.Code != http.StatusBadRequest {
 		t.Fatalf("admin secret reveal status %d", revealed.Code)
 	}

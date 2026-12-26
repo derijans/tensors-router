@@ -25,6 +25,7 @@ type SecurityConfig struct {
 	Listeners            []SecurityListener
 	Profile              SecurityProfileControl
 	Cluster              SecurityClusterSettings
+	ManagedByMaster      bool
 }
 
 type SecurityListener struct {
@@ -42,6 +43,7 @@ type securityAdmin struct {
 	profile              *securityProfile
 	cluster              SecurityClusterSettings
 	peers                *securityClusterPeers
+	managedByMaster      bool
 }
 
 func newSecurityAdmin(config SecurityConfig, nodeID string) *securityAdmin {
@@ -53,6 +55,7 @@ func newSecurityAdmin(config SecurityConfig, nodeID string) *securityAdmin {
 		profile:              newSecurityProfile(config.Profile),
 		cluster:              config.Cluster.clone(),
 		peers:                newSecurityClusterPeers(),
+		managedByMaster:      config.ManagedByMaster,
 	}
 }
 
@@ -79,6 +82,10 @@ func (admin *securityAdmin) guarded(handler http.HandlerFunc) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		handler(w, r)
 	}
+}
+
+func (admin *securityAdmin) adminTokenExists() bool {
+	return admin.credentials != nil && len(admin.credentials.KeyHashes().Admin) > 0
 }
 
 func (admin *securityAdmin) store() *credentialstore.Store {
