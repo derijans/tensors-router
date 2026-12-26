@@ -6,7 +6,7 @@ COPY webui ./webui
 COPY internal/webui/assets ./internal/webui/assets
 RUN npm --prefix webui run build
 
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go-builder-musl
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS go-builder-musl
 WORKDIR /source
 RUN apk add --no-cache ca-certificates git
 COPY go.mod go.sum ./
@@ -27,7 +27,7 @@ RUN for binary in tensors-router tensor-router-webui tensor-router-downloader; d
 
 FROM ghcr.io/astral-sh/uv@sha256:606e70c71c852d03f611b1e56a195d08648507018a7057fab82c4974c4eae105 AS uv-bootstrap
 
-FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-builder-glibc
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS go-builder-glibc
 WORKDIR /source
 COPY go.mod go.sum ./
 RUN go mod download
