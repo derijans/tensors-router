@@ -1,0 +1,12 @@
+whisper-b5130-xcframework.zip
+whisper-bin-ubuntu-arm64.tar.gz
+whisper-bin-ubuntu-x64.tar.gz
+whisper-bin-win-cpu-arm64.zip
+whisper-bin-win-cuda-13.4-arm64.zip
+whisper-bin-win-opencl-adreno-arm64.zip
+whisper-bin-Win32.zip
+whisper-bin-x64.zip
+whisper-blas-bin-Win32.zip
+whisper-blas-bin-x64.zip
+whisper-cublas-11.8.0-bin-x64.zip
+whisper-cublas-12.4.0-bin-x64.zip

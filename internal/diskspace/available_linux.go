@@ -1,10 +1,10 @@
 //go:build linux
 
-package downloader
+package diskspace
 
 import "syscall"
 
-func availableSpace(directory string) (int64, bool, error) {
+func Available(directory string) (int64, bool, error) {
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(directory, &stat); err != nil {
 		return 0, false, err

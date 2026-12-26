@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"tensors-router/internal/diskspace"
 )
 
 type Manager struct {
@@ -97,7 +99,7 @@ func (manager *Manager) SetArtifactHandler(handler ArtifactHandler) {
 
 func (manager *Manager) Capability() Capability {
 	capability := Capability{Available: true, Configured: true, ConfiguredToken: strings.TrimSpace(manager.config.HuggingFace.Token) != "", StorageRoot: manager.config.Storage.Root, FreeSpaceReserveBytes: manager.config.Storage.FreeSpaceReserveGB << 30}
-	if bytes, known, err := availableSpace(manager.config.Storage.Root); err != nil {
+	if bytes, known, err := diskspace.Available(manager.config.Storage.Root); err != nil {
 		capability.Error = fmt.Sprintf("inspect downloader storage capacity: %v", err)
 		capability.Reason = capability.Error
 	} else if known {

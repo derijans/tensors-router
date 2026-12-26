@@ -11,30 +11,38 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"tensors-router/internal/backendrelease"
 )
 
-func (manager *Manager) downloadRelease(ctx context.Context, target downloadTarget, previous metadata) error {
-	var release resolvedRelease
-	var trust *preparedTrust
-	var err error
+type downloadedPayload struct {
+	path   string
+	sha256 string
+}
+
+func (manager *Manager) downloadRelease(ctx context.Context, target downloadTarget) error {
+	prepare := manager.prepareTrustedRelease
 	if manager.prepareRepositoryRelease != nil {
-		release, trust, err = manager.prepareRepositoryRelease(ctx, target, manager.hardware.Info(ctx))
-	} else {
-		release, trust, err = manager.prepareTrustedRelease(ctx, target, manager.hardware.Info(ctx))
+		prepare = manager.prepareRepositoryRelease
 	}
+	release, trust, err := prepare(ctx, target, manager.hardware.Info(ctx))
 	if err != nil {
 		return err
 	}
-	if trust == nil || strings.TrimSpace(trust.currentDir) == "" || strings.TrimSpace(trust.stagingDir) == "" {
+	if trust == nil || strings.TrimSpace(trust.CurrentDir) == "" || strings.TrimSpace(trust.StagingDir) == "" {
 		return fmt.Errorf("%s trusted release did not prepare metadata for promotion", target.Name)
 	}
 	defer trust.Discard()
-	payloadPaths, payloadHashes, cleanup, err := manager.downloadReleasePayloads(ctx, target, release.Payloads)
+	payloads, cleanup, err := manager.downloadReleasePayloads(ctx, target, release.Payloads)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-	binaryHash, binaryPromotion, err := installReleasePayloads(payloadPaths, target)
+	return manager.installRelease(ctx, target, release, payloads, trust)
+}
+
+func (manager *Manager) installRelease(ctx context.Context, target downloadTarget, release backendrelease.ResolvedRelease, payloads []downloadedPayload, trust *backendrelease.StagedTrust) error {
+	binaryHash, binaryPromotion, err := installReleasePayloads(ctx, payloadPaths(payloads), target)
 	if err != nil {
 		return err
 	}
@@ -42,26 +50,18 @@ func (manager *Manager) downloadRelease(ctx context.Context, target downloadTarg
 	committed := false
 	defer func() {
 		if !committed {
-			if trustPromotion != nil {
-				_ = trustPromotion.Rollback()
-			}
+			_ = trustPromotion.Rollback()
 			_ = binaryPromotion.Rollback()
 		}
 	}()
 	if err := verifyPromotedBinary(target.BinaryPath, binaryHash); err != nil {
 		return err
 	}
-	trustPromotion, err = promoteDirectory(trust.stagingDir, trust.currentDir)
+	trustPromotion, err = promoteDirectory(trust.StagingDir, trust.CurrentDir)
 	if err != nil {
 		return err
 	}
-	metadataPayloads := make([]payloadMetadata, len(release.Payloads))
-	for index, payload := range release.Payloads {
-		metadataPayloads[index] = payloadMetadata{URL: payload.URL, SHA256: payloadHashes[index]}
-	}
-	primary := release.Payloads[0]
-	next := metadata{CheckedAt: manager.Now(), URL: primary.URL, SHA256: normalizedSHA256(primary.SHA256), BinarySHA256: binaryHash, ReleaseID: release.ID, ReleaseTag: release.Tag, Payloads: metadataPayloads}
-	if err := manager.writeMetadata(target, next); err != nil {
+	if err := manager.writeMetadata(target, manager.releaseMetadata(release, payloads, binaryHash)); err != nil {
 		return err
 	}
 	committed = true
@@ -75,160 +75,99 @@ func (manager *Manager) downloadRelease(ctx context.Context, target downloadTarg
 	}
 	return nil
 }
-func (manager *Manager) downloadReleasePayloads(ctx context.Context, target downloadTarget, payloads []resolvedPayload) ([]string, []string, func(), error) {
-	if len(payloads) == 0 {
-		return nil, nil, func() {}, fmt.Errorf("%s release has no payloads", target.Name)
+
+func (manager *Manager) releaseMetadata(release backendrelease.ResolvedRelease, payloads []downloadedPayload, binaryHash string) metadata {
+	recorded := make([]payloadMetadata, len(payloads))
+	for index, payload := range payloads {
+		recorded[index] = payloadMetadata{URL: release.Payloads[index].URL, SHA256: payload.sha256}
+	}
+	primary := release.Payloads[0]
+	return metadata{CheckedAt: manager.Now(), URL: primary.URL, SHA256: normalizedSHA256(primary.SHA256), BinarySHA256: binaryHash, ReleaseID: release.ID, ReleaseTag: release.Tag, Payloads: recorded}
+}
+
+func (manager *Manager) downloadReleasePayloads(ctx context.Context, target downloadTarget, assets []backendrelease.Asset) ([]downloadedPayload, func(), error) {
+	if len(assets) == 0 {
+		return nil, nil, fmt.Errorf("%s release has no payloads", target.Name)
 	}
 	if err := os.MkdirAll(target.DataDir, 0o755); err != nil {
-		return nil, nil, func() {}, err
+		return nil, nil, err
 	}
 	temporaryDir, err := os.MkdirTemp(target.DataDir, target.Name+"-release-")
 	if err != nil {
-		return nil, nil, func() {}, err
+		return nil, nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(temporaryDir) }
+	payloads := make([]downloadedPayload, len(assets))
+	for index, asset := range assets {
+		payloadPath := filepath.Join(temporaryDir, fmt.Sprintf("%d-%s", index, filepath.Base(urlPath(asset.URL))))
+		digest, err := manager.downloadReleasePayload(ctx, target, asset, payloadPath)
+		if err != nil {
+			cleanup()
+			return nil, nil, err
+		}
+		payloads[index] = downloadedPayload{path: payloadPath, sha256: digest}
+	}
+	return payloads, cleanup, nil
+}
+
+func (manager *Manager) downloadReleasePayload(ctx context.Context, target downloadTarget, asset backendrelease.Asset, payloadPath string) (string, error) {
+	if err := validatePayloadURL(asset.URL, target.URLField); err != nil {
+		return "", err
+	}
+	if !backendrelease.ValidSHA256(normalizedSHA256(asset.SHA256)) || asset.Size <= 0 {
+		return "", fmt.Errorf("%s payload %s lacks trusted size or SHA-256", target.Name, asset.Name)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
+	if err != nil {
+		return "", err
+	}
+	response, err := manager.client.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		return "", fmt.Errorf("%s download failed with status %d", target.Name, response.StatusCode)
+	}
+	if response.ContentLength >= 0 && response.ContentLength != asset.Size {
+		return "", fmt.Errorf("%s download size mismatch", target.Name)
+	}
+	digest, written, err := writePayload(payloadPath, io.LimitReader(response.Body, asset.Size+1))
+	if err != nil {
+		return "", err
+	}
+	if written != asset.Size {
+		return "", fmt.Errorf("%s download size mismatch", target.Name)
+	}
+	if digest != normalizedSHA256(asset.SHA256) {
+		return "", fmt.Errorf("%s download sha256 mismatch", target.Name)
+	}
+	return digest, nil
+}
+
+func writePayload(payloadPath string, content io.Reader) (string, int64, error) {
+	output, err := os.OpenFile(payloadPath, os.O_CREATE|os.O_RDWR|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", 0, err
+	}
+	digest := sha256.New()
+	written, copyErr := io.Copy(io.MultiWriter(output, digest), content)
+	closeErr := output.Close()
+	if copyErr != nil {
+		return "", 0, copyErr
+	}
+	if closeErr != nil {
+		return "", 0, closeErr
+	}
+	return hex.EncodeToString(digest.Sum(nil)), written, nil
+}
+
+func payloadPaths(payloads []downloadedPayload) []string {
 	paths := make([]string, len(payloads))
-	hashes := make([]string, len(payloads))
 	for index, payload := range payloads {
-		if err := validatePayloadURL(payload.URL, target.URLField); err != nil {
-			cleanup()
-			return nil, nil, func() {}, err
-		}
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, payload.URL, nil)
-		if err != nil {
-			cleanup()
-			return nil, nil, func() {}, err
-		}
-		response, err := manager.client.Do(request)
-		if err != nil {
-			cleanup()
-			return nil, nil, func() {}, err
-		}
-		if response.StatusCode < 200 || response.StatusCode > 299 {
-			response.Body.Close()
-			cleanup()
-			return nil, nil, func() {}, fmt.Errorf("%s download failed with status %d", target.Name, response.StatusCode)
-		}
-		if !validManifestSHA256(strings.ToLower(strings.TrimSpace(payload.SHA256))) || payload.Length <= 0 {
-			response.Body.Close()
-			cleanup()
-			return nil, nil, func() {}, fmt.Errorf("%s payload %s lacks trusted size or SHA-256", target.Name, payload.Name)
-		}
-		if response.ContentLength >= 0 && response.ContentLength != payload.Length {
-			response.Body.Close()
-			cleanup()
-			return nil, nil, func() {}, fmt.Errorf("%s download size mismatch", target.Name)
-		}
-		payloadPath := filepath.Join(temporaryDir, fmt.Sprintf("%d-%s", index, filepath.Base(urlPath(payload.URL))))
-		output, err := os.OpenFile(payloadPath, os.O_CREATE|os.O_RDWR|os.O_EXCL, 0o600)
-		if err != nil {
-			response.Body.Close()
-			cleanup()
-			return nil, nil, func() {}, err
-		}
-		downloadHash := sha256.New()
-		_, copyErr := io.Copy(io.MultiWriter(output, downloadHash), response.Body)
-		closeOutputErr := output.Close()
-		closeResponseErr := response.Body.Close()
-		if copyErr != nil {
-			cleanup()
-			return nil, nil, func() {}, copyErr
-		}
-		if closeOutputErr != nil {
-			cleanup()
-			return nil, nil, func() {}, closeOutputErr
-		}
-		if closeResponseErr != nil {
-			cleanup()
-			return nil, nil, func() {}, closeResponseErr
-		}
-		actual := hex.EncodeToString(downloadHash.Sum(nil))
-		info, err := os.Stat(payloadPath)
-		if err != nil {
-			cleanup()
-			return nil, nil, func() {}, err
-		}
-		if info.Size() != payload.Length {
-			cleanup()
-			return nil, nil, func() {}, fmt.Errorf("%s download size mismatch", target.Name)
-		}
-		if !strings.EqualFold(actual, payload.SHA256) {
-			cleanup()
-			return nil, nil, func() {}, fmt.Errorf("%s download sha256 mismatch", target.Name)
-		}
-		paths[index] = payloadPath
-		hashes[index] = actual
+		paths[index] = payload.path
 	}
-	return paths, hashes, cleanup, nil
-}
-
-func installReleasePayloads(payloadPaths []string, target downloadTarget) (string, *installationPromotion, error) {
-	if len(payloadPaths) == 0 {
-		return "", nil, fmt.Errorf("%s release has no payloads", target.Name)
-	}
-	if len(payloadPaths) == 1 {
-		return installDownloadedPayload(payloadPaths[0], target)
-	}
-	findBinaryPath, extract, ok := archiveInstaller(payloadPaths[0])
-	if !ok {
-		return "", nil, fmt.Errorf("%s primary payload must be an archive when companion payloads are present", target.Name)
-	}
-	archiveBinaryPath, err := findBinaryPath(payloadPaths[0], target)
-	if err != nil {
-		return "", nil, err
-	}
-	installDir, err := archiveInstallDir(target, archiveBinaryPath)
-	if err != nil {
-		return "", nil, err
-	}
-	stagingDir := installDir + ".staged"
-	if err := removeInstallDir(stagingDir); err != nil {
-		return "", nil, err
-	}
-	if err := os.MkdirAll(stagingDir, 0o755); err != nil {
-		return "", nil, err
-	}
-	defer os.RemoveAll(stagingDir)
-	if err := extract(payloadPaths[0], stagingDir, target); err != nil {
-		return "", nil, err
-	}
-	installedBinaryPath, err := normalizeVersionedArchiveRoot(stagingDir, archiveBinaryPath, target)
-	if err != nil {
-		return "", nil, err
-	}
-	for _, companionPath := range payloadPaths[1:] {
-		_, companionExtract, companionOK := archiveInstaller(companionPath)
-		if !companionOK {
-			return "", nil, fmt.Errorf("%s companion payload must be an archive", target.Name)
-		}
-		if err := companionExtract(companionPath, stagingDir, target); err != nil {
-			return "", nil, err
-		}
-	}
-	binaryPath := filepath.Join(stagingDir, filepath.FromSlash(installedBinaryPath))
-	binaryHash, err := fileSHA256Hex(binaryPath)
-	if err != nil {
-		return "", nil, err
-	}
-	if err := os.Chmod(binaryPath, 0o755); err != nil {
-		return "", nil, err
-	}
-	promotion, err := promoteArchiveTree(stagingDir, installDir, installedBinaryPath)
-	if err != nil {
-		return "", nil, err
-	}
-	return binaryHash, promotion, nil
-}
-
-func archiveInstaller(payloadPath string) (func(string, downloadTarget) (string, error), func(string, string, downloadTarget) error, bool) {
-	switch archiveType(payloadPath) {
-	case "zip":
-		return zipArchiveBinaryPath, extractZipPayload, true
-	case "tar.gz":
-		return tarGzArchiveBinaryPath, extractTarGzPayload, true
-	default:
-		return nil, nil, false
-	}
+	return paths
 }
 
 func urlPath(rawURL string) string {

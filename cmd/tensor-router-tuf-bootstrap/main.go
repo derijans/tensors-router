@@ -26,7 +26,7 @@ type generatedKey struct {
 
 func main() {
 	keyDirectory := flag.String("key-dir", ".tmp/tuf-bootstrap", "private key custody directory")
-	rootOutput := flag.String("root-output", "internal/update/trusted-root.json", "public root metadata output")
+	rootOutput := flag.String("root-output", "internal/backendrelease/trusted-root.json", "public root metadata output")
 	flag.Parse()
 	if err := bootstrap(*keyDirectory, *rootOutput); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)

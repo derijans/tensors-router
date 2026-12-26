@@ -13,142 +13,15 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/sigstore/sigstore/pkg/signature"
 	tufmetadata "github.com/theupdateframework/go-tuf/v2/metadata"
+
+	"tensors-router/internal/backendrelease"
 	"tensors-router/internal/hardware"
 )
-
-func TestReleaseFromSignedManifestSelectsExactAuthorizedPayload(t *testing.T) {
-	target := testConfig(t)
-	download := NewManager(target).targets()[0]
-	download.Source.RepositoryURL = "https://github.com/owner/repository"
-	download.Source.AssetGlob = "kobold-*.zip"
-	expected := resolvedPayload{
-		Name:   "kobold-linux.zip",
-		URL:    "https://downloads.example.test/kobold-linux.zip",
-		Length: 1234,
-		SHA256: strings.Repeat("a", 64),
-	}
-	content := marshalSignedManifest(t, signedReleaseManifest{
-		Schema:     1,
-		Repository: "https://github.com/owner/repository/",
-		Releases: []signedManifestRelease{{
-			ID:          "stable-id",
-			Tag:         "stable-tag",
-			PublishedAt: time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC),
-			Payloads:    []signedManifestPayload{{Name: expected.Name, URL: expected.URL, Length: expected.Length, SHA256: expected.SHA256}},
-		}},
-	})
-
-	release, err := releaseFromSignedManifest(content, download, hardware.Info{}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if release.ID != "stable-id" || release.Tag != "stable-tag" || !reflect.DeepEqual(release.Payloads, []resolvedPayload{expected}) {
-		t.Fatalf("unexpected authorized release %#v", release)
-	}
-}
-
-func TestReleaseFromSignedManifestPrereleasePolicy(t *testing.T) {
-	cfg := testConfig(t)
-	target := NewManager(cfg).targets()[0]
-	target.Source.RepositoryURL = "https://github.com/owner/repository"
-	target.Source.AssetGlob = "kobold-*"
-	stable := signedManifestRelease{
-		ID:          "stable",
-		Tag:         "stable",
-		PublishedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
-		Payloads:    []signedManifestPayload{validSignedPayload("kobold-stable")},
-	}
-	preview := signedManifestRelease{
-		ID:          "preview",
-		Tag:         "preview",
-		PublishedAt: time.Date(2026, time.February, 1, 0, 0, 0, 0, time.UTC),
-		Prerelease:  true,
-		Payloads:    []signedManifestPayload{validSignedPayload("kobold-preview")},
-	}
-	content := marshalSignedManifest(t, signedReleaseManifest{Schema: 1, Repository: target.Source.RepositoryURL, Releases: []signedManifestRelease{stable, preview}})
-
-	withoutPrerelease, err := releaseFromSignedManifest(content, target, hardware.Info{}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	withPrerelease, err := releaseFromSignedManifest(content, target, hardware.Info{}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if withoutPrerelease.ID != "stable" || withPrerelease.ID != "preview" {
-		t.Fatalf("unexpected prerelease selection stable=%#v preview=%#v", withoutPrerelease, withPrerelease)
-	}
-}
-
-func TestReleaseFromSignedManifestAcceptsPrereleaseOnlyChannel(t *testing.T) {
-	cfg := testConfig(t)
-	target := NewManager(cfg).targets()[0]
-	target.Source.RepositoryURL = "https://github.com/owner/repository"
-	target.Source.AssetGlob = "kobold-*"
-	nightly := signedManifestRelease{
-		ID:          "nightly",
-		Tag:         "b5907",
-		PublishedAt: time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC),
-		Prerelease:  true,
-		Payloads:    []signedManifestPayload{validSignedPayload("kobold-nightly")},
-	}
-	prereleaseChannel := signedReleaseManifest{Schema: 1, Repository: target.Source.RepositoryURL, PrereleaseChannel: true, Releases: []signedManifestRelease{nightly}}
-
-	release, err := releaseFromSignedManifest(marshalSignedManifest(t, prereleaseChannel), target, hardware.Info{}, false)
-	if err != nil {
-		t.Fatalf("prerelease-only channel must resolve without updates.include_prereleases: %v", err)
-	}
-	if release.ID != "nightly" {
-		t.Fatalf("resolved %#v, want nightly", release)
-	}
-
-	stableChannel := prereleaseChannel
-	stableChannel.PrereleaseChannel = false
-	_, err = releaseFromSignedManifest(marshalSignedManifest(t, stableChannel), target, hardware.Info{}, false)
-	if err == nil || !strings.Contains(err.Error(), "has no eligible release") {
-		t.Fatalf("stable channel without include_prereleases must skip the prerelease, got %v", err)
-	}
-}
-
-func TestReleaseFromSignedManifestRejectsUnauthorizedOrIncompletePayloads(t *testing.T) {
-	cfg := testConfig(t)
-	target := NewManager(cfg).targets()[0]
-	target.Source.RepositoryURL = "https://github.com/owner/repository"
-	target.Source.AssetGlob = "kobold-*"
-	tests := []struct {
-		name       string
-		repository string
-		payload    signedManifestPayload
-	}{
-		{name: "repository", repository: "https://github.com/other/repository", payload: validSignedPayload("kobold-valid")},
-		{name: "length", repository: target.Source.RepositoryURL, payload: signedManifestPayload{Name: "kobold-invalid", URL: "https://downloads.example.test/kobold-invalid", Length: 0, SHA256: strings.Repeat("a", 64)}},
-		{name: "digest", repository: target.Source.RepositoryURL, payload: signedManifestPayload{Name: "kobold-invalid", URL: "https://downloads.example.test/kobold-invalid", Length: 1, SHA256: "invalid"}},
-		{name: "url", repository: target.Source.RepositoryURL, payload: signedManifestPayload{Name: "kobold-invalid", URL: "http://downloads.example.test/kobold-invalid", Length: 1, SHA256: strings.Repeat("a", 64)}},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			content := marshalSignedManifest(t, signedReleaseManifest{
-				Schema:     1,
-				Repository: test.repository,
-				Releases: []signedManifestRelease{{
-					ID:          "release",
-					Tag:         "release",
-					PublishedAt: time.Now().UTC(),
-					Payloads:    []signedManifestPayload{test.payload},
-				}},
-			})
-			if _, err := releaseFromSignedManifest(content, target, hardware.Info{}, false); err == nil {
-				t.Fatal("expected signed manifest rejection")
-			}
-		})
-	}
-}
 
 func TestFailedTrustedMetadataRefreshPreservesCurrentCache(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
@@ -260,7 +133,7 @@ func TestTrustedRefreshRejectsRollbackAndMixAndMatchWithoutChangingCache(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	promotion, err := promoteDirectory(prepared.stagingDir, prepared.currentDir)
+	promotion, err := promoteDirectory(prepared.StagingDir, prepared.CurrentDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +199,7 @@ func refreshRepository(t *testing.T, keys refreshKeys, target downloadTarget, se
 	t.Helper()
 	payload := []byte("x")
 	payloadDigest := sha256.Sum256(payload)
-	manifest := marshalSignedManifest(t, signedReleaseManifest{Schema: 1, Repository: target.Source.RepositoryURL, Releases: []signedManifestRelease{{ID: "release", Tag: "release", PublishedAt: time.Now().UTC(), Payloads: []signedManifestPayload{{Name: "kobold-test", URL: serverURL + "/payload", Length: int64(len(payload)), SHA256: hex.EncodeToString(payloadDigest[:])}}}}})
+	manifest := marshalSignedManifest(t, backendrelease.SignedManifest{Schema: 1, Repository: target.Source.RepositoryURL, Releases: []backendrelease.SignedManifestRelease{{ID: "release", Tag: "release", PublishedAt: time.Now().UTC(), Payloads: []backendrelease.SignedManifestPayload{{Name: "kobold-test", URL: serverURL + "/payload", Length: int64(len(payload)), SHA256: hex.EncodeToString(payloadDigest[:])}}}}})
 	manifestPath := "upstreams/" + target.Name + "/" + runtime.GOOS + "-" + runtime.GOARCH + ".json"
 	targets := tufmetadata.Targets(time.Now().UTC().Add(time.Hour))
 	targets.Signed.Version = version
@@ -421,11 +294,7 @@ func signedTestRoot(t *testing.T, expires time.Time) *tufmetadata.Metadata[tufme
 	return root
 }
 
-func validSignedPayload(name string) signedManifestPayload {
-	return signedManifestPayload{Name: name, URL: "https://downloads.example.test/" + name, Length: 1, SHA256: strings.Repeat("a", 64)}
-}
-
-func marshalSignedManifest(t *testing.T, manifest signedReleaseManifest) []byte {
+func marshalSignedManifest(t *testing.T, manifest backendrelease.SignedManifest) []byte {
 	t.Helper()
 	content, err := json.Marshal(manifest)
 	if err != nil {

@@ -95,27 +95,3 @@ func obsoleteInstalledFiles(targetPath string, stagedRelativePaths map[string]st
 	})
 	return obsolete, err
 }
-
-func binaryArchiveNames(target downloadTarget) []string {
-	values := make([]string, 0, 4)
-	for _, candidate := range []string{target.BinaryPath, target.Name} {
-		value := strings.TrimSpace(filepath.Base(candidate))
-		if value == "" || containsFold(values, value) {
-			continue
-		}
-		values = append(values, value)
-		if filepath.Ext(value) == "" && !containsFold(values, value+".exe") {
-			values = append(values, value+".exe")
-		}
-	}
-	return values
-}
-
-func containsFold(values []string, candidate string) bool {
-	for _, value := range values {
-		if strings.EqualFold(value, candidate) {
-			return true
-		}
-	}
-	return false
-}

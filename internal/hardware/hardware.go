@@ -3,6 +3,7 @@ package hardware
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -11,7 +12,10 @@ import (
 	"time"
 )
 
-const nvidiaSMICommand = "nvidia-smi"
+const (
+	nvidiaSMICommand = "nvidia-smi"
+	quickProbeLimit  = 800 * time.Millisecond
+)
 
 const (
 	GPUBackendCUDA    = "cuda"
@@ -23,12 +27,13 @@ const (
 )
 
 type Info struct {
-	MaxThreads  int         `json:"max_threads"`
-	GPUBackend  string      `json:"gpu_backend"`
-	GPUCount    int         `json:"gpu_count"`
-	CUDAVersion string      `json:"cuda_version,omitempty"`
-	ROCmVersion string      `json:"rocm_version,omitempty"`
-	Devices     []GPUDevice `json:"devices,omitempty"`
+	MaxThreads      int         `json:"max_threads"`
+	GPUBackend      string      `json:"gpu_backend"`
+	GPUCount        int         `json:"gpu_count"`
+	CUDAVersion     string      `json:"cuda_version,omitempty"`
+	ROCmVersion     string      `json:"rocm_version,omitempty"`
+	VulkanAvailable bool        `json:"vulkan_available,omitempty"`
+	Devices         []GPUDevice `json:"devices,omitempty"`
 }
 
 type GPUDevice struct {
@@ -48,6 +53,7 @@ type Cache struct {
 	expires  time.Time
 	current  Info
 	detector Detector
+	runtimes installedRuntimesCache
 }
 
 type StaticSource struct {
@@ -57,6 +63,7 @@ type StaticSource struct {
 type Detector struct {
 	LookPath func(string) (string, error)
 	Run      func(context.Context, string, ...string) ([]byte, error)
+	ReadFile func(string) ([]byte, error)
 }
 
 func NewCache() *Cache {
@@ -94,7 +101,7 @@ func (cache *Cache) Info(ctx context.Context) Info {
 	detector := cache.detector
 	cache.mu.Unlock()
 
-	value := Detect(ctx, detector)
+	value := detectWith(ctx, detector, cache.runtimes.detect)
 
 	cache.mu.Lock()
 	cache.current = value
@@ -104,6 +111,18 @@ func (cache *Cache) Info(ctx context.Context) Info {
 }
 
 func Detect(ctx context.Context, detector Detector) Info {
+	return detectWith(ctx, detector, detectInstalledRuntimes)
+}
+
+func detectWith(ctx context.Context, detector Detector, detectRuntimes installedRuntimesDetector) Info {
+	if detector.LookPath == nil || detector.Run == nil {
+		detector = defaultDetector()
+	}
+	info := detectGPU(ctx, detector)
+	return detectRuntimes(ctx, detector, info.GPUBackend).addTo(info)
+}
+
+func detectGPU(ctx context.Context, detector Detector) Info {
 	info := Info{
 		MaxThreads: runtime.NumCPU(),
 		GPUBackend: GPUBackendUnknown,
@@ -112,9 +131,6 @@ func Detect(ctx context.Context, detector Detector) Info {
 		info.GPUBackend = GPUBackendMetal
 		info.GPUCount = 1
 		return normalize(info)
-	}
-	if detector.LookPath == nil || detector.Run == nil {
-		detector = defaultDetector()
 	}
 	if output, ok := probeCommand(ctx, detector, nvidiaSMICommand, "-L"); ok {
 		info.GPUBackend = GPUBackendCUDA
@@ -130,12 +146,11 @@ func Detect(ctx context.Context, detector Detector) Info {
 		info.GPUCount = countLinesContaining(output, "GPU")
 		return normalize(info)
 	}
-	if output, ok := probeCommand(ctx, detector, "rocminfo"); ok {
+	if _, ok := probeCommand(ctx, detector, "rocminfo"); ok {
 		info.GPUBackend = GPUBackendROCm
-		info.ROCmVersion = detectedRuntimeVersion(string(output), "Runtime Version:")
 		return normalize(info)
 	}
-	if _, ok := probeCommand(ctx, detector, "vulkaninfo"); ok {
+	if detectVulkanGPU(ctx, detector) {
 		info.GPUBackend = GPUBackendVulkan
 		return normalize(info)
 	}
@@ -184,6 +199,7 @@ func defaultDetector() Detector {
 		Run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, name, args...).Output()
 		},
+		ReadFile: os.ReadFile,
 	}
 }
 
@@ -193,15 +209,23 @@ func commandExists(detector Detector, name string) bool {
 }
 
 func probeCommand(ctx context.Context, detector Detector, name string, args ...string) ([]byte, bool) {
+	return probeCommandWithin(ctx, quickProbeLimit, detector, name, args...)
+}
+
+func probeCommandWithin(ctx context.Context, limit time.Duration, detector Detector, name string, args ...string) ([]byte, bool) {
 	if !commandExists(detector, name) {
 		return nil, false
 	}
-	output, err := runWithTimeout(ctx, detector, name, args...)
+	output, err := runWithin(ctx, limit, detector, name, args...)
 	return output, err == nil
 }
 
 func runWithTimeout(ctx context.Context, detector Detector, name string, args ...string) ([]byte, error) {
-	runCtx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
+	return runWithin(ctx, quickProbeLimit, detector, name, args...)
+}
+
+func runWithin(ctx context.Context, limit time.Duration, detector Detector, name string, args ...string) ([]byte, error) {
+	runCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	return detector.Run(runCtx, name, args...)
 }

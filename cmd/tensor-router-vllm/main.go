@@ -6,8 +6,8 @@ import (
 	"log"
 	"os"
 
+	"tensors-router/internal/backendrelease"
 	"tensors-router/internal/buildinfo"
-	routerupdate "tensors-router/internal/update"
 	"tensors-router/internal/vllm"
 )
 
@@ -61,7 +61,7 @@ func run(arguments []string, input io.Reader, output io.Writer) error {
 	switch {
 	case configuration.TUFRepositoryURL != "":
 		manifestSource = vllm.FallbackManifestSource{
-			Primary:  vllm.TUFManifestSource{RepositoryURL: configuration.TUFRepositoryURL, TrustedRootPath: configuration.TUFRootPath, TrustedRoot: routerupdate.TrustedRoot(), TargetPath: configuration.ManifestPath, CacheDir: configuration.DataDir + "/tuf"},
+			Primary:  vllm.TUFManifestSource{RepositoryURL: configuration.TUFRepositoryURL, TrustedRootPath: configuration.TUFRootPath, TrustedRoot: backendrelease.TrustedRoot(), TargetPath: configuration.ManifestPath, CacheDir: configuration.DataDir + "/tuf"},
 			Fallback: vllm.FallbackManifestSource{Primary: vllm.EmbeddedManifestSource{}, Fallback: unverifiedSource},
 		}
 	case configuration.ManifestPath != "":

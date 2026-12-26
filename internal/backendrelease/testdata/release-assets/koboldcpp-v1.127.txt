@@ -1,0 +1,7 @@
+koboldcpp-linux-x64
+koboldcpp-linux-x64-nocuda
+koboldcpp-linux-x64-oldpc
+koboldcpp-mac-arm64
+koboldcpp-nocuda.exe
+koboldcpp-oldpc.exe
+koboldcpp.exe

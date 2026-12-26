@@ -1,23 +1,18 @@
 package update
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"tensors-router/internal/backendarchive/archivetest"
 	"tensors-router/internal/config"
 )
 
@@ -250,20 +245,20 @@ func TestDownloadSplitModeExtractsArchivedBinaries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	llamaArchive := tarGzPayload(t, []archiveFile{
-		{Name: "llama-b9495/llama-server", Content: "llama"},
-		{Name: "llama-b9495/libllama.so", Content: "llama-lib"},
-	})
-	sdcppArchive := zipPayload(t, []archiveFile{
-		{Name: "build/bin/sd-server", Content: "sdcpp"},
-		{Name: "build/bin/sd-cli", Content: "sdcpp-cli"},
-		{Name: "build/bin/libstable-diffusion.so", Content: "sdcpp-lib"},
-		{Name: "build/bin/stable-diffusion.cpp.txt", Content: "sdcpp-license"},
-	})
-	whisperArchive := zipPayload(t, []archiveFile{
-		{Name: "bin/whisper-server", Content: "whisper"},
-		{Name: "bin/libwhisper.so", Content: "whisper-lib"},
-	})
+	llamaArchive := archivetest.TarGz(t,
+		archivetest.Entry{Name: "llama-b9495/llama-server", Content: "llama"},
+		archivetest.Entry{Name: "llama-b9495/libllama.so", Content: "llama-lib"},
+	)
+	sdcppArchive := archivetest.Zip(t,
+		archivetest.Entry{Name: "build/bin/sd-server", Content: "sdcpp"},
+		archivetest.Entry{Name: "build/bin/sd-cli", Content: "sdcpp-cli"},
+		archivetest.Entry{Name: "build/bin/libstable-diffusion.so", Content: "sdcpp-lib"},
+		archivetest.Entry{Name: "build/bin/stable-diffusion.cpp.txt", Content: "sdcpp-license"},
+	)
+	whisperArchive := archivetest.Zip(t,
+		archivetest.Entry{Name: "bin/whisper-server", Content: "whisper"},
+		archivetest.Entry{Name: "bin/libwhisper.so", Content: "whisper-lib"},
+	)
 
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -320,120 +315,6 @@ func TestDownloadSplitModeExtractsArchivedBinaries(t *testing.T) {
 	}
 	if manager.readMetadata(manager.targets()[1]).BinarySHA256 != sha256Hex("sdcpp") {
 		t.Fatalf("sdcpp metadata did not record extracted binary hash")
-	}
-}
-
-func TestExtractZipPayloadRejectsSymlink(t *testing.T) {
-	dir := t.TempDir()
-	archivePath := filepath.Join(dir, "payload.zip")
-	if err := os.WriteFile(archivePath, zipSymlinkPayload(t, "link", "target"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	err := extractZipPayload(archivePath, filepath.Join(dir, "out"), downloadTarget{})
-	if err == nil {
-		t.Fatalf("expected symlink rejection")
-	}
-	if !strings.Contains(err.Error(), "not supported") {
-		t.Fatalf("unexpected error %v", err)
-	}
-}
-
-func TestExtractTarGzPayloadRejectsSymlink(t *testing.T) {
-	dir := t.TempDir()
-	archivePath := filepath.Join(dir, "payload.tar.gz")
-	if err := os.WriteFile(archivePath, tarGzSymlinkPayload(t, "link", "target"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	err := extractTarGzPayload(archivePath, filepath.Join(dir, "out"), downloadTarget{})
-	if err == nil {
-		t.Fatalf("expected symlink rejection")
-	}
-	if !strings.Contains(err.Error(), "not supported") {
-		t.Fatalf("unexpected error %v", err)
-	}
-}
-
-func TestExtractZipPayloadRejectsTraversalEntryName(t *testing.T) {
-	dir := t.TempDir()
-	archivePath := filepath.Join(dir, "payload.zip")
-	if err := os.WriteFile(archivePath, zipPayload(t, []archiveFile{{Name: "../evil", Content: "evil"}}), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	err := extractZipPayload(archivePath, filepath.Join(dir, "out"), downloadTarget{})
-	if err == nil {
-		t.Fatalf("expected traversal entry rejection")
-	}
-	if !strings.Contains(err.Error(), "safe relative path") {
-		t.Fatalf("unexpected error %v", err)
-	}
-}
-
-func TestExtractTarGzPayloadRejectsTraversalEntryName(t *testing.T) {
-	dir := t.TempDir()
-	archivePath := filepath.Join(dir, "payload.tar.gz")
-	if err := os.WriteFile(archivePath, tarGzPayload(t, []archiveFile{{Name: "../evil", Content: "evil"}}), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	err := extractTarGzPayload(archivePath, filepath.Join(dir, "out"), downloadTarget{})
-	if err == nil {
-		t.Fatalf("expected traversal entry rejection")
-	}
-	if !strings.Contains(err.Error(), "safe relative path") {
-		t.Fatalf("unexpected error %v", err)
-	}
-}
-
-func TestArchiveEntryOutputNameRejectsDriveQualifiedPath(t *testing.T) {
-	if _, _, err := archiveEntryOutputName("C:/outside"); err == nil {
-		t.Fatalf("expected drive-qualified path rejection")
-	}
-}
-
-func TestWriteExtractedFileRejectsSymlinkParent(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "target"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("target", filepath.Join(root, "link")); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
-	}
-
-	err := writeExtractedFile(root, "link/file", strings.NewReader("evil"), 0o644)
-	if err == nil {
-		t.Fatalf("expected symlink parent rejection")
-	}
-	if !strings.Contains(err.Error(), "symlink") {
-		t.Fatalf("unexpected error %v", err)
-	}
-	if fileExists(filepath.Join(root, "target", "file")) {
-		t.Fatalf("file was written through symlink parent")
-	}
-}
-
-func TestWriteExtractedFileDoesNotFollowSymlinkLeaf(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "target"), []byte("old"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("target", filepath.Join(root, "link")); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
-	}
-
-	if err := writeExtractedFile(root, "link", strings.NewReader("new"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	assertFileContent(t, filepath.Join(root, "target"), "old")
-	assertFileContent(t, filepath.Join(root, "link"), "new")
-	info, err := os.Lstat(filepath.Join(root, "link"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		t.Fatalf("symlink leaf was not replaced")
 	}
 }
 
@@ -509,97 +390,6 @@ func sha256Hex(value string) string {
 func sha256BytesHex(value []byte) string {
 	hash := sha256.Sum256(value)
 	return hex.EncodeToString(hash[:])
-}
-
-type archiveFile struct {
-	Name    string
-	Content string
-}
-
-func tarGzPayload(t *testing.T, files []archiveFile) []byte {
-	t.Helper()
-	var buffer bytes.Buffer
-	gzipWriter := gzip.NewWriter(&buffer)
-	tarWriter := tar.NewWriter(gzipWriter)
-	for _, file := range files {
-		if err := tarWriter.WriteHeader(&tar.Header{
-			Name: file.Name,
-			Mode: 0o755,
-			Size: int64(len(file.Content)),
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.WriteString(tarWriter, file.Content); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tarWriter.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := gzipWriter.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buffer.Bytes()
-}
-
-func zipPayload(t *testing.T, files []archiveFile) []byte {
-	t.Helper()
-	var buffer bytes.Buffer
-	zipWriter := zip.NewWriter(&buffer)
-	for _, file := range files {
-		writer, err := zipWriter.Create(file.Name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.WriteString(writer, file.Content); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zipWriter.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buffer.Bytes()
-}
-
-func tarGzSymlinkPayload(t *testing.T, name string, linkTarget string) []byte {
-	t.Helper()
-	var buffer bytes.Buffer
-	gzipWriter := gzip.NewWriter(&buffer)
-	tarWriter := tar.NewWriter(gzipWriter)
-	if err := tarWriter.WriteHeader(&tar.Header{
-		Name:     name,
-		Mode:     0o777,
-		Typeflag: tar.TypeSymlink,
-		Linkname: linkTarget,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := tarWriter.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := gzipWriter.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buffer.Bytes()
-}
-
-func zipSymlinkPayload(t *testing.T, name string, linkTarget string) []byte {
-	t.Helper()
-	var buffer bytes.Buffer
-	zipWriter := zip.NewWriter(&buffer)
-	header := &zip.FileHeader{Name: name}
-	header.SetMode(os.ModeSymlink | 0o777)
-	writer, err := zipWriter.CreateHeader(header)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.WriteString(writer, linkTarget); err != nil {
-		t.Fatal(err)
-	}
-	if err := zipWriter.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buffer.Bytes()
 }
 
 func assertFileContent(t *testing.T, path string, expected string) {

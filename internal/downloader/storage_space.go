@@ -3,6 +3,8 @@ package downloader
 import (
 	"fmt"
 	"sync"
+
+	"tensors-router/internal/diskspace"
 )
 
 func (manager *Manager) checkFreeSpace(required int64) error {
@@ -34,7 +36,7 @@ func (manager *Manager) checkFreeSpaceLocked(required int64) error {
 		if directory == "" {
 			continue
 		}
-		available, known, err := availableSpace(directory)
+		available, known, err := diskspace.Available(directory)
 		if err != nil {
 			return err
 		}

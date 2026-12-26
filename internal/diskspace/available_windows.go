@@ -1,10 +1,10 @@
 //go:build windows
 
-package downloader
+package diskspace
 
 import "golang.org/x/sys/windows"
 
-func availableSpace(directory string) (int64, bool, error) {
+func Available(directory string) (int64, bool, error) {
 	var available uint64
 	if err := windows.GetDiskFreeSpaceEx(windows.StringToUTF16Ptr(directory), &available, nil, nil); err != nil {
 		return 0, false, err
