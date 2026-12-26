@@ -54,6 +54,7 @@ See [Backends](https://github.com/derijans/tensors-router/wiki/Backends) for sup
 - Streaming failures: Failed streams are retried before output starts, and closing the client stops the backend work.
 - Capacity weighting by model size: Big and small models are not treated as equal. Each node measures how long every model takes to load and to process tokens or image steps. When a queue builds up, those measurements decide whether moving work to another node, including loading the model there, finishes sooner than waiting.
 - Metrics and observability: Optional analytics keep per-request timing, tokens, and VRAM use in SQLite. Load logs, load errors, and benchmarks are viewable in the WebUI.
+- Backend updates without a router restart: Install, update, and switch KoboldCpp, llama.cpp, stable-diffusion.cpp, and whisper.cpp from the WebUI while requests keep running, on every node of the cluster. Earlier versions stay available, so going back takes one click, and your own builds can be uploaded.
 - Security and authentication: Access is limited by IP range and separate keys for inference, admin, and cluster traffic. Backend updates are signature-checked.
 - Heterogeneous hardware: Each node detects its GPU type (CUDA, ROCm, Vulkan, Metal, or CPU) and installs matching backend builds. One cluster can mix backends and operating systems.
 - Backend integration: KoboldCpp, llama.cpp with stable-diffusion.cpp, and vLLM run behind one URL with OpenAI, Ollama, KoboldCpp, and A1111 APIs. Each model config can choose its own backend.

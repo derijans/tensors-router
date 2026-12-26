@@ -113,6 +113,16 @@ For a node deployment, copy `deploy/config/node.yaml` instead of `router-managed
 
 The backend directory is intentionally writable so router-managed backend updates can replace binaries. Restrict its host permissions to the deployment administrator and container UID.
 
+### Managed backends in containers
+
+[Backend Runtimes](Backend-Runtimes) installs backends while the container runs. The supplied configurations set `backend.management_dir: "/backends/managed"`:
+
+- `/backends` is a host folder and stays when the container is replaced. The default would be inside the `/data` volume, which you back up.
+- The mount must be writable for UID `10001` and must allow running programs, so do not mount it with `noexec`.
+- The root file system of the container can be read-only.
+
+The official Linux builds need glibc. The plain CPU images (`node`, `webui`) are based on Alpine and cannot start them; the router then says that the system cannot start programs of this kind, and the old backend stays in use. Use a CUDA, ROCm or vLLM variant for official builds, or upload a build made for Alpine.
+
 ## Docker Compose
 
 Run a CPU node:

@@ -46,6 +46,37 @@ The parsers reject unknown sections and fields. Relative paths are resolved from
 | Field | Type or options | Example or default | Description |
 | --- | --- | --- | --- |
 | `backend.mode` | String enum: `kobold`, `llama_sdcpp`, `vllm` | `kobold` | Default backend family. A `.kcpps` `backend_mode` can override it per model. |
+| `backend.force_disable_backend_management` | Boolean | `false` | When `true`, the router always takes its backend settings from this file, whatever the router database says. Read at router start. See [Backend settings in the database](#backend-settings-in-the-database). |
+| `backend.management_dir` | Path string | Empty | Directory for backends the router installs and manages. Empty uses `cluster.store_dir/backends`. It must not be a link, the root of a drive, or a directory inside `models.config_dir`. See [Folder for managed backends](#folder-for-managed-backends). |
+
+Both management keys are new. An older router refuses a file that contains them, so remove them before going back to an older version.
+
+### Folder for managed backends
+
+The router installs backends here after an admin switched backend management on. See [Backend Runtimes](Backend-Runtimes).
+
+- **Rights:** programs run from this folder, so only the account that runs the router may write to it. On Linux and macOS the router creates its folders with mode `0700`. A folder that already exists keeps its rights, so restrict it yourself. On Windows they inherit the rights of `backend.management_dir`, so restrict that folder yourself.
+- **Mount:** it must allow running programs, so do not use a mount with `noexec`. In containers, use `/backends/managed`; see [Managed backends in containers](Deployment#managed-backends-in-containers).
+- **Layout:** every installation gets its own folder, for example `llama-server/b13655-win-cuda-12.4-x64-3f9a1c07`, which the router never changes afterwards. `.staging`, `.trash` and `.signed-feed` are its working folders. Do not store your own files here.
+- **Changed files:** at every start the router compares the active backend with its recorded hash. If a file was changed, added or removed, that backend is not started; the router itself still starts.
+
+### Backend settings in the database
+
+The router can keep its backend settings in the router database instead of this file. An admin switches this on in the Backends tab of the WebUI, see [Backend Runtimes](Backend-Runtimes), or through the [API](API-Reference#backend-runtimes). Until then every node uses this file. The switch belongs to one node; each node of a cluster has its own.
+
+| State of the node | Backend settings come from |
+| --- | --- |
+| Never switched on, or switched off | This file |
+| Switched on | Router database |
+| Switched on, and `backend.force_disable_backend_management: true` | This file |
+
+- **What moves:** `backend.mode`, and `backend_url`, `data_dir`, `extra_args` and `hide_window` of `kobold`, `llama`, `sdcpp` and `whispercpp`, plus `kobold.multiuser`, `kobold.quiet`, `kobold.skip_launcher` and `kobold.no_model`. The router then ignores these values in this file, even when they fail its checks. A value of the wrong type, such as text for `kobold.multiuser`, still stops the router, because the file cannot be read.
+- **What stays in this file:** everything else, including `server.bind`, `updates.tuf_repository_url`, `updates.tuf_root_path` and the two management keys.
+- **What is not taken over:** the deprecated `embeddings_backend_url` keys.
+- **Secrets:** the router database can be downloaded, so arguments that carry a secret, such as `--api-key` or `--hf-token`, are refused in stored `extra_args`. Pass them in a file or an environment variable.
+- **Sources:** the first time management is switched on, the `updates.*` sources are imported. A direct URL becomes a link, the default repository becomes the official source, and any other GitHub repository stays one. A URL with a query or credentials, a repository outside GitHub and a file pattern for an official repository are left out. The official source is used instead.
+- **Updates at start:** `updates.enabled` installs backends only while the settings come from this file. `tensors-router download` refuses to run when they come from the database.
+- **Conflicts:** if a stored value no longer fits this file, for example because `server.bind` now uses a backend's port, the router stops at start and names the setting. Correct the value here, or set `backend.force_disable_backend_management: true`.
 
 ## MCP artifacts
 
@@ -255,7 +286,7 @@ change.
 
 ### One router database
 
-Analytics, load captures, load errors, and routing links share a single SQLite file at `cluster.database_path`. Model assets (`model-assets.sqlite`) and model state (`model-state.sqlite`) stay in their own files, and the standalone downloader keeps its own database.
+Analytics, load captures, load errors, routing links, stored backend settings, and the history of installed backends share a single SQLite file at `cluster.database_path`. Model assets (`model-assets.sqlite`) and model state (`model-state.sqlite`) stay in their own files, and the standalone downloader keeps its own database.
 
 The schema is created whatever the feature flags say, so a node with analytics off still carries an empty analytics table. A flag decides whether the router writes, never whether the table exists.
 

@@ -16,7 +16,39 @@ The default empty `updates.tuf_root_path` uses the root embedded at build time. 
 
 The shipped publication policy currently covers Windows amd64 and Linux amd64 CPU releases. A runtime/backend combination without one exact configured upstream asset is unsupported by the built-in repository and fails before payload download. In particular, the complete `llama_sdcpp` backend set cannot be published for Linux arm64 while stable-diffusion.cpp provides no matching release asset. Operators may add a platform only after every required upstream publishes an asset and the configured glob is verified to match exactly one current release asset.
 
-Trusted metadata is refreshed in a staging directory. It becomes current only after all signatures, versions, expirations, target hashes, target lengths, the installed executable, and executable permissions have passed verification. Failed refreshes are discarded without replacing the current cache.
+For updates from `config.yaml`, trusted metadata is refreshed in a staging directory. It becomes current only after all signatures, versions, expirations, target hashes, target lengths, the installed executable, and executable permissions have passed verification. Failed refreshes are discarded without replacing the current cache.
+
+## Backend management
+
+When backend settings come from the router database, the rules differ in three points. See [Backend Runtimes](Backend-Runtimes) for turning this on.
+
+### Order of sources
+
+An update check for an official source always reads the signed feed first.
+
+| Signed feed | Result |
+| --- | --- |
+| Verified, with a build for this operating system, CPU and GPU | That build, trust level `signed` |
+| Verified, without such a build | The router asks the official GitHub repository, trust level `github_checksum` |
+| Unreachable, expired, wrongly signed or older than the last one | The check fails. GitHub is not asked |
+
+- A CPU build in the feed does not count as a match on a node with a GPU. It can still be chosen from the release list.
+- The full KoboldCpp build counts as a match on a node without an NVIDIA GPU, because it also runs through Vulkan or on the CPU.
+- A build that has a SHA-256 only from GitHub is not signed. Installing it needs a confirmation of the release, the file and the SHA-256 values that were shown. If one of them changed, nothing is installed.
+- If the feed and GitHub name different content for the same file of the same release, that file is refused.
+- llama.cpp and whisper.cpp publish their builds as prereleases, so the router follows prereleases for these two. For KoboldCpp and stable-diffusion.cpp it does not.
+
+### Verified feed data
+
+The router keeps the verified metadata after every successful check, not only after an install. An older feed is refused from then on. All four backends share one cache in `<backend.management_dir>/.signed-feed`. Another `updates.tuf_repository_url` or trusted root gets its own cache there.
+
+### Requests and downloads
+
+- **GitHub limit:** GitHub allows 60 requests per hour for each address without a login, shared by all nodes behind one internet connection. The router sends one request at a time and stops until the time GitHub names when the limit is reached. It has no setting for a GitHub token.
+- **Timer:** official sources are checked every 24 hours, with a random delay of up to one hour. The shortest interval is one hour. A failed check is repeated after an hour. The timer never installs anything.
+- **Addresses:** downloads use HTTPS only, also after redirects, with at most five redirects. Loopback, link-local, multicast and unspecified addresses are refused after the name lookup. Private LAN addresses are allowed.
+- **HTTPS proxy:** with `HTTPS_PROXY` set, the router checks the name before it hands it to the proxy. The proxy does its own name lookup, so it then decides which address is reached. Block internal addresses on the proxy if that matters.
+- **Limits:** a file may have at most 8 GiB. A download stops when no data arrives for 60 seconds.
 
 vLLM runtime manifests use the same TUF trust model but are consumed only by `tensor-router-vllm` after an explicit administrator initialization action. A signed profile pins the Python, vLLM, plugin, wheel, source, or OCI artifacts with exact URLs, sizes, hashes, installation methods, supported platforms and devices, and prerequisites. The publication pipeline rejects nightlies, unresolved `latest` versions, and profiles that have not passed installation, import, serving, Python dependency audit, and runtime vulnerability gates on matching hardware or an approved vendor runner. Runtime profile staging never changes the current promoted environment until all verification and smoke tests succeed.
 

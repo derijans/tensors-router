@@ -104,6 +104,17 @@ Neither backend receives an MCP path embedded in the source `.kcpps`.
 
 ## Downloads and updates
 
+There are two ways to manage the backend binaries of a node:
+
+| | From `config.yaml` (default) | From the Backends tab |
+| --- | --- | --- |
+| Turned on by | Nothing to do | An admin, per node. See [Backend Runtimes](Backend-Runtimes) |
+| Installs | At router start with `updates.enabled: true`, or with `tensors-router download` | With a click, while the router runs |
+| Files | Replaced at `binary_path` | Every version in its own folder, earlier versions stay available |
+| GPU builds that the signed feed does not have | Not available | From the official GitHub release, after a confirmation |
+
+The rest of this section describes the first way. While the second one is on, the `updates.*` sources in `config.yaml` are not used and `tensors-router download` refuses to run.
+
 Run the configured backend download operation with:
 
 ```sh
@@ -114,7 +125,12 @@ Kobold mode resolves the KoboldCpp update source. Split mode resolves llama.cpp,
 
 Each source can use a direct HTTPS binary URL or a GitHub repository URL with an asset glob. Direct binaries, `.zip`, `.tar.gz`, and `.tgz` payloads are supported. Archive contents are extracted into the backend folder, so `binary_path` must identify the executable inside the extracted layout.
 
-Every payload is verified by SHA-256 before installation, and a payload without a checksum is rejected. A direct URL requires the matching `updates.*_sha256` setting; a GitHub repository source uses the SHA-256 digest GitHub publishes for the release asset. For an archive, the checksum covers the downloaded archive.
+Every payload is verified by SHA-256 before installation, and a payload without a checksum is rejected. A direct URL requires the matching `updates.*_sha256` setting. A GitHub repository source is resolved only through the signed update feed, which fixes the release, size, and SHA-256 of each payload; the digests GitHub publishes for release assets are not used. See [Trusted Updates](Trusted-Updates). For an archive, the checksum covers the downloaded archive.
+
+Without an asset glob, the router picks the build for the node's operating system, CPU type, and GPU. A CUDA build is chosen only when it is not newer than the CUDA version the driver reports, and it is installed together with its CUDA runtime archive when the project ships one. A ROCm build must have the same major version as the installed ROCm. When the feed has no build that fits the GPU, the update stops with the reason and does not replace the installed backend with a CPU build. KoboldCpp uses whichever of its full and `nocuda` builds the feed contains, because both run on every GPU.
+
+Archives are unpacked with limits of 20,000 entries, 16 GiB unpacked size, and 240 characters per path. Entries with unsafe or colliding names are rejected. A symbolic link is accepted only when it points to a file in the same folder of the same archive, as Linux builds do for their libraries, and it is written as a copy of that file.
+
 
 Do not treat a newer upstream release as a tested compatibility statement. Check required features against the selected backend binary and keep deployment-specific sources in `config.yaml`.
 

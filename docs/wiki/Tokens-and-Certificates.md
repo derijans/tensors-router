@@ -13,6 +13,8 @@ Each router keeps its tokens and TLS certificates in `store_dir/credentials.sqli
 
 A generated token is shown once and stored only as a SHA-256 hash. A cluster token is also stored in readable form, because this router sends it to its peers. Every router in a cluster must hold the same cluster token. Create the token on one router. On each other router, give it with `--value-file` (CLI) or **Existing value** (WebUI).
 
+As soon as a router has an admin token, creating, deleting and revealing its tokens needs an admin token, also with the `trusted_lan` profile. The same applies to a master that changes the tokens of its slaves. A slave itself always needs an admin token for this, also for the first one; create it from the master, or with the command below. The `tensors-router security` command is not affected, because it works on the file itself.
+
 The router does not let you delete the last token of a role that the configuration requires:
 
 - inference and admin tokens on a non-loopback `secure` bind

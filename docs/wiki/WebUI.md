@@ -32,6 +32,12 @@ The WebUI and an external router validate their security profiles independently.
 
 The Security tab manages the tokens and certificates of each router. On a master, the **Cluster setup** button in the tab header opens the **Cluster security setup** card. This wizard sets up the cluster token, the CA, the router identities, the API certificates, trust, the cluster configuration and the secure profile for every router, step by step. See [Tokens and Certificates](Tokens-and-Certificates#cluster-setup-wizard).
 
+In `trusted_lan` mode, the tab asks for an admin token before it creates, deletes or reveals a token, as soon as the router has one.
+
+## Backends
+
+The Backends tab shows for each node which KoboldCpp, llama.cpp, stable-diffusion.cpp and whisper.cpp binary is used, its version, its source and how far it is trusted. After an admin turned backend management on, it installs updates and uploaded builds, switches between versions, goes back to earlier ones, and edits the backend settings. A dot on the tab shows that an update is available. See [Backend Runtimes](Backend-Runtimes).
+
 ## Backend WebUI interfaces
 
 The WebUIs tab can expose the native interface supplied by the selected backend. These interfaces can be used for backend tests or as the regular interactive frontend while requests continue through the router.

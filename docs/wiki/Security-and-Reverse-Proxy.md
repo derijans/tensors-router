@@ -24,11 +24,26 @@ Startup warns, without failing, when a credential is shorter than 16 characters,
 
 `trusted_lan` skips router inference and administration checks and skips WebUI login and CSRF checks.
 
-The MCP endpoint `/router/mcp` is the exception: it always requires an admin bearer key, in every profile. Enabling MCP without `auth.admin_keys` is a startup error.
+Three exceptions require an admin token in every profile:
+
+- the MCP endpoint `/router/mcp`; enabling MCP without an admin token is a startup error
+- every change of [backend runtimes](#backend-runtimes)
+- creating, deleting and revealing router tokens, also for slaves through their master, as soon as the router that is asked has an admin token
+
+Without the third rule, everybody in the network could create an admin token and use it for the other two. On a master or standalone router, the first admin token can be created without one, so create it before others can reach the router. A slave has no such exception: its first admin token comes from the master or from `tensors-router security token create`.
 
 It does not disable cluster authentication, CIDR checks, managed backend isolation, header filtering, body limits, or transport memory limits.
 
 Use this profile only on a network where every permitted client is trusted with administration access.
+
+## Backend runtimes
+
+Installing a backend runs a program on the node, so the routes under `/router/v1/site/backend-runtimes` are stricter than the other management routes:
+
+- **Admin token in every profile:** every change needs an admin token, also in `trusted_lan`. The router checks it itself. Reading the overview and the history follows the profile. If the router has no admin token yet, create one on the Security tab.
+- **Rights of `backend.management_dir`:** programs run from this folder, so only the account of the router may write to it. See [Folder for managed backends](Configuration#folder-for-managed-backends).
+- **WebUI:** in `secure`, a logged-in user acts with `router.token`. In `trusted_lan` the WebUI has no login, so it does not lend its own token. The user has to supply an admin token, which the browser sends as `X-Router-Admin-Token`. The WebUI turns it into the bearer token for the router, and neither logs it nor passes it on to backends.
+- **Cluster:** the cluster token lets a master install programs on its slaves. A slave refuses that with `backend.force_disable_backend_management: true` in its `config.yaml`. Slaves cannot manage their master. Use `https` between nodes, otherwise the cluster token can be read on the network.
 
 ## Credential separation
 

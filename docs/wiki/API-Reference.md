@@ -240,6 +240,7 @@ Standalone and master routers expose administration routes in these groups:
 - `/router/v1/site/inventory`
 - `/router/v1/site/nodes/backends/init` and `/router/v1/site/nodes/backends/init/cancel`
 - `/router/v1/site/nodes/backends/launch-options`
+- `/router/v1/site/backend-runtimes/...`: backend binaries, their sources and settings. See [Backend runtimes](#backend-runtimes)
 - `/router/v1/site/download/...`
 - `/router/v1/site/webuis/...`
 - `/router/v1/site/routing-groups` (image models) and `/router/v1/site/text-routing-groups` (LLM models): one-way lending links. `GET ?node_id=&model_id=` lists links and candidates for an anchor, `POST {"anchor":{...},"lends_to":[...],"borrows_from":[...]}` replaces every link of the anchor, `DELETE ?node_id=&model_id=` removes them. See [Cluster-Routing](Cluster-Routing.md#backlog-lending)
@@ -251,7 +252,7 @@ Standalone and master routers expose administration routes in these groups:
 - `GET /router/v1/site/load-errors` and `DELETE /router/v1/site/load-errors`
 - `/router/v1/site/cook/...` and `/router/v1/site/config-file/...`
 - `/router/v1/site/model-files/...` and `/router/v1/site/model-assets/...`
-- `/router/v1/site/security/...`: tokens and certificates of the router that answers (every role, not only masters). `GET status` (`identity_active`, `api_certificate_active`, `listeners` as a list of `{"name","bind","tls","restart_required"}` where `name` is `api`, `cluster` or `shared`, `profile`, `profile_restart_required`, and `secure_profile_blocker` when the router could not start with the secure profile); `POST profile` (rewrites `security.profile` in the router's `config.yaml` to `secure`; refused with 409 while the router could not start secure, while the profile comes from `--security-profile`, `webui.yaml` or the environment, or when admin tokens exist and the request carries none; takes effect after a restart); `GET|POST tokens` (`{"name","role","value"}`; the secret is returned once); `DELETE tokens/{id}`; `GET tokens/{id}/secret` (cluster tokens only); `GET|POST certificates` (import `{"name","kind","certificate_pem","private_key_pem","activate"}`; `kind` is `api_certificate`, `identity`, `authority`, `trusted_authority` or `pinned_peer`); `POST certificates/generate` (`{"name","hosts","activate"}`); `POST certificates/{id}/activate` (identities and API certificates); `GET certificates/{id}/pem`; `DELETE certificates/{id}[?force=true]`; `POST authorities` (`{"name"}`); `POST authorities/{id}/issue` (`{"name","hosts","install_locally","activate"}`); `POST issue` (`{"authority_id","kind","name","hosts","activate"}`, `kind` is `identity` or `api_certificate`, `authority_id` names a local CA; the router creates the key and a certificate request, signs it with that CA, and installs the result with source `issued`; empty `hosts` uses the router's default identity hosts; returns `201` with the certificate; the body is the same as the master relay `POST issue` in [Security of slave nodes](#security-of-slave-nodes)); `GET summary` (see [Security summary](#security-summary)); `POST csr` (`{"name","kind","hosts"}`, `kind` is `identity` or `api_certificate`; empty `hosts` uses the router's default identity hosts; returns `201` with the pending key); `DELETE csr/{id}`; `POST install` (`{"certificate_pem","activate"}`; installs a certificate signed for one of this router's pending keys and returns `201` with the certificate, source `supplied`). Every certificate carries `source` (`created`, `supplied`, `migrated`, `issued` or `master`). Private keys of stored certificates are never returned. See [Tokens and Certificates](Tokens-and-Certificates)
+- `/router/v1/site/security/...`: tokens and certificates of the router that answers (every role, not only masters). `GET status` (`identity_active`, `api_certificate_active`, `listeners` as a list of `{"name","bind","tls","restart_required"}` where `name` is `api`, `cluster` or `shared`, `profile`, `profile_restart_required`, and `secure_profile_blocker` when the router could not start with the secure profile); `POST profile` (rewrites `security.profile` in the router's `config.yaml` to `secure`; refused with 409 while the router could not start secure, while the profile comes from `--security-profile`, `webui.yaml` or the environment, or when admin tokens exist and the request carries none; takes effect after a restart); `GET|POST tokens` (`{"name","role","value"}`; the secret is returned once); `DELETE tokens/{id}`; `GET tokens/{id}/secret` (cluster tokens only); as soon as the router has an admin token, `POST tokens`, `DELETE tokens/{id}` and `GET tokens/{id}/secret` need one in every security profile and otherwise answer `403` `admin_token_required`; on a slave this also applies to the first admin token; `GET|POST certificates` (import `{"name","kind","certificate_pem","private_key_pem","activate"}`; `kind` is `api_certificate`, `identity`, `authority`, `trusted_authority` or `pinned_peer`); `POST certificates/generate` (`{"name","hosts","activate"}`); `POST certificates/{id}/activate` (identities and API certificates); `GET certificates/{id}/pem`; `DELETE certificates/{id}[?force=true]`; `POST authorities` (`{"name"}`); `POST authorities/{id}/issue` (`{"name","hosts","install_locally","activate"}`); `POST issue` (`{"authority_id","kind","name","hosts","activate"}`, `kind` is `identity` or `api_certificate`, `authority_id` names a local CA; the router creates the key and a certificate request, signs it with that CA, and installs the result with source `issued`; empty `hosts` uses the router's default identity hosts; returns `201` with the certificate; the body is the same as the master relay `POST issue` in [Security of slave nodes](#security-of-slave-nodes)); `GET summary` (see [Security summary](#security-summary)); `POST csr` (`{"name","kind","hosts"}`, `kind` is `identity` or `api_certificate`; empty `hosts` uses the router's default identity hosts; returns `201` with the pending key); `DELETE csr/{id}`; `POST install` (`{"certificate_pem","activate"}`; installs a certificate signed for one of this router's pending keys and returns `201` with the certificate, source `supplied`). Every certificate carries `source` (`created`, `supplied`, `migrated`, `issued` or `master`). Private keys of stored certificates are never returned. See [Tokens and Certificates](Tokens-and-Certificates)
 - `/router/v1/site/security/nodes/{node_id}/...`: tokens and certificates of a slave, managed from the master. See [Security of slave nodes](#security-of-slave-nodes)
 
 `GET /router/v1/site/nodes/backends/launch-options?node_id={node_id}&backend_id=vllm` reports the persisted vLLM launch options for a node. `POST` to the same path with `{"node_id":"...","backend_id":"vllm","options":{"hf_hub_offline":true,"transformers_offline":true,"hf_datasets_offline":true}}` stores the selection and unloads running runtimes so the next load applies it. Both forms are answered by the owning node, and a master forwards them to it over the matching `/router/v1/node/backends/launch-options` route.
@@ -305,7 +306,7 @@ Credential errors use the usual error body: `400` for invalid input, including a
 
 ### Security of slave nodes
 
-A slave serves its own security routes to the master under `/router/v1/node/security`. Like every node route, they require the cluster token, and a verified peer client certificate when the router serves HTTPS to its peers. When `cluster.bind` is set they are served only there.
+A slave serves its own security routes to the master under `/router/v1/node/security`. Masters and standalone routers answer `404` there. Like every node route, they require the cluster token, and a verified peer client certificate when the router serves HTTPS to its peers. When `cluster.bind` is set they are served only there.
 
 | Method and path | Result |
 | --- | --- |
@@ -325,13 +326,91 @@ A slave serves its own security routes to the master under `/router/v1/node/secu
 
 No node route accepts or returns a private key.
 
-A master relays the same operations from `/router/v1/site/security/nodes/{node_id}/...`, so the WebUI never talks to a slave directly. These routes exist only on a master and answer `404` `not_found` on standalone routers and slaves. `GET summary`, `POST csr`, `DELETE csr/{id}`, `POST install`, `POST certificates/generate`, `POST certificates/{id}/activate`, `DELETE certificates/{id}[?force=true]`, `GET certificates/{id}/pem`, `POST tokens`, `DELETE tokens/{id}` and `POST profile` pass through unchanged. Three routes differ:
+A master relays the same operations from `/router/v1/site/security/nodes/{node_id}/...`, so the WebUI never talks to a slave directly. These routes exist only on a master and answer `404` `not_found` on standalone routers and slaves. `GET summary`, `POST csr`, `DELETE csr/{id}`, `POST install`, `POST certificates/generate`, `POST certificates/{id}/activate`, `DELETE certificates/{id}[?force=true]`, `GET certificates/{id}/pem`, `POST tokens`, `DELETE tokens/{id}` and `POST profile` pass through unchanged. `POST tokens` and `DELETE tokens/{id}` need an admin token of the master in every security profile, as soon as the master has one. Three routes differ:
 
 - `POST trust` also accepts `{"certificate_id"}` naming a CA or trusted CA stored on the master. The master sends that certificate's public PEM to the slave as a `trusted_authority`.
 - `POST cluster-token` takes an optional `{"name"}`. The master sends its own cluster token to the slave and answers `400` when it has none.
 - `POST issue` (`{"authority_id","kind","name","hosts","activate"}`, `kind` is `identity` or `api_certificate`) creates a certificate request on the slave, signs it with the master's CA, and installs the result on the slave with source `master`. When `hosts` is empty, the master fills it with the slave's `default_hosts`, the slave's `dial_host` and its `observed_ip`; slave-reported hosts that name the master are left out. Before signing, the master checks that the request names `name` and exactly those hosts; a mismatch answers `502`. It returns `201` with the certificate. When the check, signing or installing fails, the master deletes the request on the slave again. The private key never reaches the master. The local `POST /router/v1/site/security/issue` takes the same body.
 
 An unknown `node_id` answers `404`, an unreachable slave `502`. Errors from the slave are passed on with the slave's status and message.
+
+### Backend runtimes
+
+These routes manage the KoboldCpp, llama.cpp, stable-diffusion.cpp and whisper.cpp binaries and settings of one node. [Backend Runtimes](Backend-Runtimes) explains the same functions in the WebUI. The prefix is `/router/v1/site/backend-runtimes`. On a master, `?node_id={node_id}` selects another node; without it the answering router is meant. `{backend}` is `koboldcpp`, `llama-server`, `sd-server` or `whisper-server`.
+
+**Admin token:** every route marked "yes" needs an admin token in every security profile, also in `trusted_lan`. Without one the answer is `403` `admin_token_required`. With the `secure` profile a missing or unknown token is refused earlier with `401`, as on every management route.
+
+| Method and path | Admin token always | Body and result |
+| --- | --- | --- |
+| `GET` (the prefix itself) | no | Everything about one node: `node_id`, `connection_encrypted`, `management`, `settings`, and per backend the used binary, running installations, history, source, update status and the latest `operation` |
+| `GET /{backend}/events` | no | History of actions, newest first. `?limit=` from 1 to 200, default 50. Pass `next_before_id` as `?before_id=` for the next page |
+| `GET /{backend}/releases` | yes | Releases and builds to choose from. Asks the signed feed and GitHub |
+| `POST /management` | yes | `{"action":"enable"}`, `disable` or `import_again`. `import_again` reads `config.yaml` anew |
+| `POST /settings` | yes | `{"values":{"llama.extra_args":"[\"--threads\",\"4\"]"},"apply_now":true}`. Keys, kinds and current values are in `settings`; a list is JSON text |
+| `POST /{backend}/source` | yes | `{"kind":"official","check_interval_hours":24}`, `{"kind":"github","repository_url","asset_pattern","include_prereleases"}` or `{"kind":"link","link_url","link_sha256"}` |
+| `POST /{backend}/check` | yes | Checks the official source for an update and returns `update` |
+| `POST /{backend}/install` | yes | See [Installing](#installing-a-backend); `202` |
+| `PUT /{backend}/upload` | yes | See [Uploading](#uploading-a-backend); `202` |
+| `POST /{backend}/activate` | yes | `{"installation_id"}`; `202` |
+| `DELETE /{backend}/installations/{id}/files` | yes | Deletes the files and keeps the record; `202` |
+| `POST /{backend}/operation/cancel` | yes | Cancels the running operation; `202` |
+
+Unknown JSON fields are refused. A `202` answer contains the started `operation`. Read its progress from the overview: `state` is `running`, `succeeded`, `failed` or `cancelled`, and `step` names the current step. Only one operation runs per backend.
+
+`apply_now` restarts the backends whose settings were sent, after their running requests finish, and answers `202` with `operations`. If KoboldCpp does not start with the new settings, the old values return. llama.cpp, stable-diffusion.cpp and whisper.cpp start only with the next model, so a wrong argument shows up there. If the wait is cancelled or takes longer than `limits.drain_timeout`, the values stay saved and apply at the next backend start. Settings marked `router_restart` always wait for a router restart; `pending_router_restart` lists them.
+
+The overview never contains tokens. In `extra_args`, the value of a secret flag such as `--hf-token` is shown as `(hidden)`.
+
+#### Installing a backend
+
+Send back what the update status or the release list showed:
+
+```json
+{"release_id": "...", "file_name": "...", "sha256": ["..."], "accept_unsigned": true, "activate": true}
+```
+
+`sha256` holds the SHA-256 of every file that was shown for the build, in the same order. A build that the signed feed does not name needs `sha256` and `accept_unsigned`; otherwise the answer is `409` `unsigned_build_not_confirmed`. For a link source, send only `{"sha256":["<link_sha256>"],"activate":true}`. `activate` also switches to the backend after the install.
+
+#### Uploading a backend
+
+The request body is the plain file, not multipart:
+
+```bash
+curl -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Expect: 100-continue" -T llama-server.zip \
+  "http://127.0.0.1:8080/router/v1/site/backend-runtimes/llama-server/upload?filename=llama-server.zip&label=my-build"
+```
+
+- `filename` decides the type: `.zip`, `.tar.gz`, `.tgz`, or a single program. A program that needs its own libraries must be uploaded as an archive.
+- `label` is shown as the version. `sha256` is optional; if it does not match, the file is refused.
+- `Content-Length` is required. The limit is 8 GiB, or `limits.max_stream_request_gb` when that is smaller. No other management route accepts more than `limits.max_control_body_mb`.
+- An upload stops when no data arrives for 60 seconds. A master passes the bytes on and stores nothing.
+- The answer comes when the file has arrived and contains its `sha256`. Unpacking and checking continue as the operation.
+
+#### Errors
+
+| Status | `type` | Meaning |
+| --- | --- | --- |
+| `403` | `admin_token_required` | No admin token |
+| `404` | `node_not_found`, `backend_installation_not_found` | Unknown node or installation |
+| `408` | `upload_stalled` | No data for 60 seconds |
+| `409` | `backend_management_locked` | `backend.force_disable_backend_management` is set on that node |
+| `409` | `backend_management_disabled` | Backend management is off |
+| `409` | `backend_operation_active` | Another operation runs for this backend |
+| `409` | `backend_source_changed`, `backend_release_gone` | What was shown is no longer current; load it again |
+| `409` | `backend_installation_in_use`, `backend_installation_not_managed`, `backend_files_deleted` | The files cannot be deleted, or are gone |
+| `409` | `config_file_invalid` | `import_again` cannot read `config.yaml` |
+| `411`, `413` | `upload_size_required`, `upload_too_large` | Size missing or over the limit |
+| `422` | `backend_file_mismatch` | The uploaded file does not have the expected SHA-256 or size |
+| `429` | `backend_check_too_soon`, `github_rate_limit` | Wait before asking again |
+| `501` | `node_update_required` | The node runs an older router |
+| `502` | `backend_source_unavailable` | The signed feed or GitHub did not answer, or the feed cannot be trusted |
+| `502` | `node_unreachable`, `node_refused_cluster_token` | The master cannot use the node |
+| `503` | `router_draining` | The router is shutting down |
+| `507` | `not_enough_space` | Too little free disk space |
+
+A slave serves the same routes to its master under `/router/v1/node/backend-runtimes`, with the cluster token. It checks its own force switch. Standalone routers and masters answer `404` there, and a slave answers `404` on the site routes. `connection_encrypted` is `false` when the master reaches the node over plain HTTP; the cluster token can then be read on the network.
+
+The WebUI serves these routes under `/api/backend-runtimes`. See [Security and Reverse Proxy](Security-and-Reverse-Proxy.md#backend-runtimes).
 
 ## Metrics
 

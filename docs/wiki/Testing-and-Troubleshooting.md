@@ -155,6 +155,20 @@ Kobold mode starts its process during router startup. Split backend processes st
 
 During a model load, the router keeps the final 256 KiB of combined backend stdout and stderr in memory. If the backend exits or never becomes ready, `tensor-router-webui` writes this sanitized diagnostic to its stderr, including the node, backend, and exit status. The diagnostic is forwarded through cluster nodes for that load only, then discarded after a successful load; it is never returned to the browser. Disk logging remains optional and, when enabled, receives the same backend output.
 
+## Backend runtimes: common problems
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| "a library the program needs is missing or does not fit" | The program was uploaded without its libraries, or a CUDA or ROCm runtime does not fit | Upload the program and its libraries as one archive, or choose another build |
+| "this system cannot start programs of this kind" | The build is made for another kind of Linux, for example glibc on Alpine | Use a build made for this system; see [Managed backends in containers](Deployment#managed-backends-in-containers) |
+| Files changed | A file in the folder of an installed version was changed, added or removed, for example by a virus scanner | Install this version again, or use another one from the history |
+| Deleting files does not finish on Windows | Another program still has a file open | Close it and click **Delete files** again. The router also tries again at its next start |
+| "GitHub allows no further requests from this address until ..." | GitHub allows 60 requests per hour for each address | Wait until the time shown. Installed backends are not affected |
+| The check fails because of the signed feed | The feed is not reachable, expired or not signed correctly | Check the internet access and the clock of the node. The router does not switch to GitHub by itself |
+| The switch waits for a long time | A running request has to finish first, up to `limits.drain_timeout` | Wait, or click **Cancel**. The old version stays in use |
+| "not enough free space" | The archive, its unpacked files and a reserve of a tenth must fit | Delete the files of old versions, or move `backend.management_dir` |
+| The router stops at start and names a backend setting | A stored setting conflicts with `config.yaml` | Correct `config.yaml`, or set `backend.force_disable_backend_management: true` |
+
 ## Model is missing
 
 Check that:
