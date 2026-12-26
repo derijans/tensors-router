@@ -1,8 +1,6 @@
 package main
 
 import (
-	"context"
-	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -10,7 +8,6 @@ import (
 
 	"tensors-router/internal/buildinfo"
 	"tensors-router/internal/config"
-	routerupdate "tensors-router/internal/update"
 )
 
 func main() {
@@ -53,36 +50,6 @@ func configuredLoggers(mode string) (*log.Logger, *log.Logger) {
 	default:
 		return discard, discard
 	}
-}
-
-func runDownload(args []string) error {
-	flags := flag.NewFlagSet("download", flag.ContinueOnError)
-	configPath := flags.String("config", "config.yaml", "config file")
-	securityProfile := flags.String("security-profile", "", "security profile")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-
-	profileOverride := config.ResolveSecurityProfile(*securityProfile, os.Getenv("TENSORS_ROUTER_SECURITY_PROFILE"))
-	loadOptions, err := environmentLoadOptions(profileOverride)
-	if err != nil {
-		return err
-	}
-	cfg, err := config.LoadWithOptions(*configPath, loadOptions)
-	if err != nil {
-		return err
-	}
-
-	updater := routerupdate.NewManager(cfg)
-	paths, err := updater.DownloadedPaths(context.Background())
-	if err != nil {
-		return err
-	}
-
-	for _, path := range paths {
-		fmt.Printf("downloaded %s\n", path)
-	}
-	return nil
 }
 
 func usage() error {

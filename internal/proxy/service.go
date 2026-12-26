@@ -28,6 +28,7 @@ import (
 	"tensors-router/internal/modelstate"
 	"tensors-router/internal/offloaddecisions"
 	"tensors-router/internal/offloadsettings"
+	"tensors-router/internal/proxy/backendruntimes"
 	"tensors-router/internal/proxy/downloads"
 	"tensors-router/internal/recipes"
 	"tensors-router/internal/routinggroups"
@@ -123,6 +124,9 @@ type ServiceConfig struct {
 	MaxControlBodyBytes       int64
 	ConcurrentAssetTransfers  int
 	BackendBinaryPaths        map[string]string
+	BackendInstallations      map[string]BackendInstallationSource
+	DrainTimeout              time.Duration
+	BackendRuntimes           backendruntimes.Config
 	VLLM                      vllm.Service
 	VLLMUnavailableReason     string
 	VLLMDynamicLoRAEnabled    bool
@@ -194,6 +198,9 @@ type Service struct {
 	sttTieRotation            roundRobin
 	embeddingRotation         roundRobin
 	backendBinaryPaths        map[string]string
+	backendInstallations      map[string]BackendInstallationSource
+	backendReplacer           *backendReplacer
+	backendRuntimes           *backendruntimes.Component
 	vllm                      vllm.Service
 	vllmUnavailableReason     string
 	vllmDynamicLoRAEnabled    bool

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"tensors-router/internal/cluster"
 	"tensors-router/internal/hardware"
 	"tensors-router/internal/memoryfit"
+	"tensors-router/internal/proxy/backendruntimes"
 	"tensors-router/internal/proxy/downloads"
 	"tensors-router/internal/transportbody"
 )
@@ -64,6 +66,7 @@ func NewService(config ServiceConfig) *Service {
 		transportLimits:           config.TransportLimits.Normalized(),
 		maxControlBodyBytes:       config.MaxControlBodyBytes,
 		backendBinaryPaths:        copyStringMap(config.BackendBinaryPaths),
+		backendInstallations:      maps.Clone(config.BackendInstallations),
 		vllm:                      config.VLLM,
 		vllmUnavailableReason:     strings.TrimSpace(config.VLLMUnavailableReason),
 		vllmDynamicLoRAEnabled:    config.VLLMDynamicLoRAEnabled,
@@ -98,6 +101,7 @@ func NewService(config ServiceConfig) *Service {
 		flush:       func(ctx context.Context) error { return service.analytics.store.Checkpoint(ctx) },
 		nodeID:      config.NodeID,
 	}
+	config.Security.ManagedByMaster = service.clusterRole == cluster.RoleSlave
 	service.security = newSecurityAdmin(config.Security, config.NodeID)
 	service.securityNodes = newSecurityNodeRelay(service, config.Security.Credentials, service.security.clusterPeers(), config.Security.Cluster.PublicURL)
 	service.webUI = newWebUIProxy(service, service.analytics)
@@ -117,13 +121,15 @@ func NewService(config ServiceConfig) *Service {
 	service.offloadDecisions = config.OffloadDecisionStore
 	service.lending = newLendingSettings(config.LendingFileValues, lendingOverrideStoreOrNil(config.LendingSettingsStore), service.applyLendingSettings)
 	service.scheduler = newScheduler(service, service.analytics, decisionRecorderOrNil(config.OffloadDecisionStore), service.lending.snapshot().Settings, logger)
+	service.backendReplacer = newBackendReplacer(service, config.DrainTimeout, logger)
+	service.backendRuntimes = backendruntimes.New(backendRuntimesDeps{service: service}, config.BackendRuntimes, service.transportLimits.MaxRequestBytes, logger)
 	service.idleUnloads = newIdleUnloader(service, logger, service.metrics.idleUnloaded)
 	service.weightResidency = newImageWeightResidency(service)
 	service.installStoredRoutingLinks(context.Background())
 	service.guardians = newGuardianDirectory(config.GuardianModels)
 	service.installStoredGuardianModels(context.Background())
 	service.reloadLendingSettings(context.Background())
-	service.routes = newRouteTable(service.requireClusterToken, service.controlRoutes(), service.siteRoutes(), service.nodeRoutes(), service.downloads.Routes(), service.benchmarks.routes(), service.assets.routes(), service.webUI.routes(), service.metricsRoutes(), service.memoryFitRoutes(), service.security.routes(), service.security.nodeRoutes(), service.securityNodes.routes())
+	service.routes = newRouteTable(service.requireClusterToken, service.controlRoutes(), service.siteRoutes(), service.nodeRoutes(), service.downloads.Routes(), service.benchmarks.routes(), service.assets.routes(), service.webUI.routes(), service.metricsRoutes(), service.memoryFitRoutes(), service.security.routes(), service.security.nodeRoutes(), service.securityNodes.routes(), service.backendRuntimes.Routes())
 	return service
 }
 
@@ -150,6 +156,9 @@ func (config ServiceConfig) withDefaults() ServiceConfig {
 	}
 	if config.ConcurrentAssetTransfers <= 0 {
 		config.ConcurrentAssetTransfers = 2
+	}
+	if config.DrainTimeout <= 0 {
+		config.DrainTimeout = defaultDrainTimeout
 	}
 	if config.MemoryFitThresholds == (memoryfit.Thresholds{}) {
 		config.MemoryFitThresholds = memoryfit.DefaultThresholds()
@@ -309,6 +318,8 @@ func (service *Service) PreloadModel(ctx context.Context, modelID string) error 
 
 func (service *Service) BeginDrain() {
 	service.draining.Store(true)
+	service.backendRuntimes.StopUploads()
+	service.backendReplacer.stopWaiting()
 }
 
 func (service *Service) Draining() bool {
@@ -316,7 +327,8 @@ func (service *Service) Draining() bool {
 }
 
 func (service *Service) Close(ctx context.Context) error {
-	err := service.idleUnloads.close(ctx)
+	service.backendRuntimes.StopUploads()
+	err := errors.Join(service.backendReplacer.close(ctx), service.idleUnloads.close(ctx))
 	service.weightResidency.close()
 	err = errors.Join(err, service.scheduler.close(ctx))
 	err = errors.Join(err, service.assets.close(ctx))

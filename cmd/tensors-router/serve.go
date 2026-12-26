@@ -9,7 +9,6 @@ import (
 
 	"tensors-router/internal/buildinfo"
 	"tensors-router/internal/config"
-	routerupdate "tensors-router/internal/update"
 )
 
 func runServe(args []string) error {
@@ -24,12 +23,18 @@ func runServe(args []string) error {
 	defer stop()
 	shutdownRequested := make(chan struct{}, 1)
 
-	if err := routerupdate.NewManager(cfg).Ensure(ctx); err != nil {
-		return err
-	}
-
 	runtime := &serveRuntime{cfg: cfg, arguments: arguments, startupLogger: startupLogger, logger: serveLogger}
 	defer runtime.closeLogged()
+	if err := runtime.stores.open(ctx, cfg, serveLogger); err != nil {
+		return err
+	}
+	if err := runtime.applyBackendSettings(ctx); err != nil {
+		return err
+	}
+	if err := runtime.updateBackendsOfConfigFile(ctx); err != nil {
+		return err
+	}
+	runtime.prepareBackendManagement(ctx)
 	if err := runtime.startMCP(); err != nil {
 		return err
 	}
@@ -38,9 +43,6 @@ func runServe(args []string) error {
 		return err
 	}
 	if err := runtime.openAssetIndex(); err != nil {
-		return err
-	}
-	if err := runtime.stores.open(ctx, cfg, serveLogger); err != nil {
 		return err
 	}
 	if err := runtime.openCredentials(ctx); err != nil {

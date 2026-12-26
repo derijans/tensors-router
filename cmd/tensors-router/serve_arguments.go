@@ -10,6 +10,7 @@ import (
 
 type serveArguments struct {
 	configPath           string
+	loadOptions          config.LoadOptions
 	trustBundlePath      string
 	apiCertificateExport string
 	webUICertificate     credentialstore.APICertificateFiles
@@ -33,13 +34,18 @@ func loadServeConfig(args []string) (serveArguments, config.Config, error) {
 	if err != nil {
 		return serveArguments{}, config.Config{}, err
 	}
-	cfg, err := config.LoadWithOptions(*configPath, loadOptions)
 	arguments := serveArguments{
 		configPath:           *configPath,
+		loadOptions:          loadOptions,
 		trustBundlePath:      *trustBundlePath,
 		apiCertificateExport: *apiCertificateExport,
 		webUICertificate:     credentialstore.APICertificateFiles{Source: "webui", CertFile: *webUICertFile, KeyFile: *webUIKeyFile},
 		profileOverridden:    profileOverride != "",
 	}
+	cfg, err := arguments.readConfigFile()
 	return arguments, cfg, err
+}
+
+func (arguments serveArguments) readConfigFile() (config.Config, error) {
+	return config.LoadWithoutBackendChecks(arguments.configPath, arguments.loadOptions)
 }

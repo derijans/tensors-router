@@ -23,6 +23,8 @@ models:
 
 backend:
   mode: "kobold"
+  force_disable_backend_management: false
+  management_dir: "/backends/managed"
 
 kobold:
   backend_url: "http://127.0.0.1:5001"

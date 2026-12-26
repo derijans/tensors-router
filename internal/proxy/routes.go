@@ -55,6 +55,11 @@ func (table *routeTable) match(method string, path string) (routing.Route, bool)
 	return routing.Route{}, false
 }
 
+func (table *routeTable) streamsBody(r *http.Request) bool {
+	matched, ok := table.match(r.Method, r.URL.Path)
+	return ok && matched.StreamsBody
+}
+
 func (table *routeTable) serve(w http.ResponseWriter, r *http.Request) {
 	matched, ok := table.match(r.Method, r.URL.Path)
 	if !ok {

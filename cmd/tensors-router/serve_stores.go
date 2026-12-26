@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	routeranalytics "tensors-router/internal/analytics"
+	"tensors-router/internal/backendinventory"
+	"tensors-router/internal/backendsettings"
 	routerbenchmark "tensors-router/internal/benchmark"
 	"tensors-router/internal/buildinfo"
 	"tensors-router/internal/config"
@@ -50,6 +52,8 @@ func (stores *serveStores) open(ctx context.Context, cfg config.Config, logger *
 			offloaddecisions.SchemaModule{},
 			offloadsettings.SchemaModule{},
 			memorysamples.SchemaModule{},
+			backendsettings.SchemaModule{},
+			backendinventory.SchemaModule{},
 		},
 		LegacySources: legacySources(cfg),
 		Logger:        logger,

@@ -11,7 +11,7 @@ import (
 )
 
 func (service *Service) limitControlRequestBody(w http.ResponseWriter, r *http.Request) bool {
-	if !controlRequestHasBody(r) {
+	if !controlRequestHasBody(r) || service.routes.streamsBody(r) {
 		return false
 	}
 	limit := service.maxControlBodyBytes

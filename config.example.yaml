@@ -42,6 +42,8 @@ models:
 
 backend:
   mode: "kobold"
+  force_disable_backend_management: false
+  management_dir: ""
 
 mcp:
   enabled: false

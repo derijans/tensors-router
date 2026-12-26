@@ -7,6 +7,8 @@ import (
 	"time"
 
 	routeranalytics "tensors-router/internal/analytics"
+	"tensors-router/internal/backendmanagement"
+	"tensors-router/internal/backendsettings"
 	"tensors-router/internal/catalog"
 	routercluster "tensors-router/internal/cluster"
 	"tensors-router/internal/config"
@@ -31,6 +33,10 @@ type serveRuntime struct {
 	stores        serveStores
 	credentials   serveCredentials
 	registry      *routercluster.Registry
+
+	backendSettings   *backendsettings.Manager
+	backendManagement *backendmanagement.Manager
+	launchProfiles    launchProfiles
 
 	clusterProbeClient *routercluster.Client
 	clusterClient      *routercluster.Client
@@ -64,6 +70,7 @@ func (runtime *serveRuntime) close() error {
 	}
 	runtime.backendStartup.Stop()
 	runtimeErr := errors.Join(
+		closeBackendManagement(runtime.backendManagement),
 		closeRouterRuntime(runtime.router, runtime.catalog, runtime.stores.analytics, runtime.shutdownBackends, runtime.logger),
 		closeDownloader(runtime.downloader),
 		closeVLLM(runtime.vllm),

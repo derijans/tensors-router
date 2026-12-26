@@ -13,6 +13,7 @@ type Route struct {
 	Prefix      bool
 	Suffix      string
 	ClusterOnly bool
+	StreamsBody bool
 	Handler     http.HandlerFunc
 }
 

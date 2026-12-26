@@ -7,11 +7,19 @@ import (
 	"tensors-router/internal/memoryfit"
 	"tensors-router/internal/offloadsettings"
 	"tensors-router/internal/proxy"
+	"tensors-router/internal/proxy/backendruntimes"
 	"tensors-router/internal/transportbody"
 )
 
 func (runtime *serveRuntime) createBackendFamilies() error {
-	families, shutdowns, err := createBackends(runtime.cfg, runtime.mcpReconciler, llamaVideoFFmpegDir(runtime.ffmpeg))
+	runtime.launchProfiles = launchProfiles{startSettings: runtime.backendSettings.Effective, installations: runtime.backendManagement.Selections()}
+	assembly := backendAssembly{
+		cfg:            runtime.cfg,
+		profiles:       runtime.launchProfiles,
+		mcpReconciler:  runtime.mcpReconciler,
+		videoFFmpegDir: llamaVideoFFmpegDir(runtime.ffmpeg),
+	}
+	families, shutdowns, err := assembly.create()
 	if err != nil {
 		return err
 	}
@@ -35,6 +43,8 @@ func (runtime *serveRuntime) startRouter(shutdownRequested chan<- struct{}) {
 	fileRoots := modelFileRoots(runtime.cfg.Models.FileRoots, runtime.downloaderCapability)
 	runtime.startupLogger.Printf("model file roots=%q", fileRoots)
 	runtime.router = proxy.NewService(runtime.serviceConfig(fileRoots, shutdownRequested))
+	runtime.backendManagement.ConnectRuntimes(runtime.router)
+	runtime.backendManagement.StartUpdateChecks()
 	runtime.router.RecordConfigWarnings(append(append(append([]string{}, runtime.cfg.Warnings...), runtime.stores.handle.Warnings()...), runtime.credentials.warnings...))
 }
 
@@ -61,11 +71,14 @@ func (runtime *serveRuntime) serviceConfig(fileRoots []string, shutdownRequested
 		AssetIndex:               runtime.assetIndex,
 		ConcurrentAssetTransfers: cfg.Models.ConcurrentAssetTransfers,
 		BackendBinaryPaths: map[string]string{
-			"koboldcpp":      cfg.Kobold.BinaryPath,
-			"llama-server":   cfg.Llama.BinaryPath,
-			"sd-server":      cfg.SDCPP.BinaryPath,
-			"whisper-server": cfg.WhisperCPP.BinaryPath,
-			"vllm":           vllmBinaryPathForState(runtime.arguments.configPath, cfg.VLLM.BinaryLocation),
+			"vllm": vllmBinaryPathForState(runtime.arguments.configPath, cfg.VLLM.BinaryLocation),
+		},
+		BackendInstallations: runtime.launchProfiles.installationSources(),
+		DrainTimeout:         cfg.Limits.DrainTimeout,
+		BackendRuntimes: backendruntimes.Config{
+			Management:     runtime.backendManagement,
+			Settings:       runtime.backendSettings,
+			ReadConfigFile: runtime.arguments.readConfigFile,
 		},
 		RecipeStore:               stores.recipes,
 		BenchmarkStore:            stores.benchmarks,

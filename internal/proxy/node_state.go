@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"tensors-router/internal/backendkind"
 	"tensors-router/internal/backendmode"
 	"tensors-router/internal/cluster"
 	"tensors-router/internal/openai"
@@ -20,10 +21,10 @@ import (
 )
 
 const (
-	backendIDKoboldCPP   = "koboldcpp"
-	backendIDLlamaServer = "llama-server"
-	backendIDSDServer    = "sd-server"
-	backendIDWhisper     = "whisper-server"
+	backendIDKoboldCPP   = backendkind.KoboldCPP
+	backendIDLlamaServer = backendkind.LlamaServer
+	backendIDSDServer    = backendkind.SDServer
+	backendIDWhisper     = backendkind.WhisperServer
 	backendIDVLLM        = "vllm"
 )
 
@@ -412,6 +413,10 @@ func regularFile(path string) bool {
 }
 
 func (service *Service) runtimeBindings() []runtimeBinding {
+	return service.separateRuntimeBindings(service.sharedRuntimeBindings())
+}
+
+func (service *Service) sharedRuntimeBindings() []runtimeBinding {
 	bindings := make([]runtimeBinding, 0, 5)
 	if family := service.backendFamilies[backendmode.Kobold]; family != nil {
 		bindings = appendFamilyRuntimeBindings(bindings, family, backendIDKoboldCPP, backendIDKoboldCPP, backendIDKoboldCPP)
@@ -422,7 +427,7 @@ func (service *Service) runtimeBindings() []runtimeBinding {
 	if family := service.backendFamilies[backendmode.VLLM]; family != nil {
 		bindings = appendFamilyRuntimeBindings(bindings, family, backendIDVLLM, backendIDVLLM, backendIDVLLM)
 	}
-	return service.separateRuntimeBindings(bindings)
+	return bindings
 }
 
 func appendFamilyRuntimeBindings(bindings []runtimeBinding, family *backendFamily, textBackendID string, imageBackendID string, transcriptionBackendID string) []runtimeBinding {
@@ -578,7 +583,7 @@ func (snapshot *runtimeSnapshot) activeRequestModels() []string {
 func (service *Service) nodeStateBackends(rowsByBackend map[string][]siteapi.NodeStateModelRow) []siteapi.NodeStateBackend {
 	backends := make([]siteapi.NodeStateBackend, 0, len(nodeBackendDefinitions))
 	for _, definition := range nodeBackendDefinitions {
-		if definition.id != backendIDVLLM && !regularFile(service.backendBinaryPaths[definition.id]) {
+		if definition.id != backendIDVLLM && !regularFile(service.backendBinaryPath(definition.id)) {
 			continue
 		}
 		rows := rowsByBackend[definition.id]
