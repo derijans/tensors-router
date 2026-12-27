@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"tensors-router/internal/backendinventory"
@@ -31,7 +32,7 @@ func (manager *Manager) CheckForUpdate(ctx context.Context, backendID string) (U
 	}
 	var checkErr error
 	err := manager.withReleaseSources(ctx, func(ctx context.Context) error {
-		source, err := manager.requireSource(ctx, backendID, backendinventory.SourceOfficial)
+		source, err := manager.requireSource(ctx, backendID, backendinventory.SourceOfficial, backendinventory.SourceLink)
 		if err != nil {
 			return err
 		}
@@ -42,18 +43,33 @@ func (manager *Manager) CheckForUpdate(ctx context.Context, backendID string) (U
 		if err := mayCheckAgain(previous, manager.now()); err != nil {
 			return err
 		}
-		offer, err := manager.releases.official(kind).Newest(ctx, manager.releases.node(ctx))
+		found, err := manager.newestOf(ctx, kind, source)
 		if ended := context.Cause(ctx); err != nil && ended != nil && !errors.Is(ended, errLookupTooSlow) {
 			return ended
 		}
 		checkErr = err
-		return manager.storeCheck(context.WithoutCancel(ctx), source, checkResult(previous, offer, err, manager.now()))
+		return manager.storeCheck(context.WithoutCancel(ctx), source, checkResult(previous, found, err, manager.now()))
 	})
 	if err != nil {
 		return UpdateStatus{}, err
 	}
 	status, err := manager.UpdateStatus(ctx, backendID)
 	return status, errors.Join(checkErr, err)
+}
+
+func (manager *Manager) newestOf(ctx context.Context, kind backendkind.Kind, source backendinventory.Source) (*backendinventory.FoundRelease, error) {
+	if source.Kind == backendinventory.SourceLink {
+		return manager.lookAtLink(ctx, source)
+	}
+	rollingFile, err := manager.rollingFileInUse(ctx, kind.ID)
+	if err != nil {
+		return nil, err
+	}
+	offer, err := manager.releases.official(kind).Newest(ctx, manager.releases.node(ctx), rollingFile)
+	if err != nil {
+		return nil, err
+	}
+	return foundRelease(offer), nil
 }
 
 func (manager *Manager) withReleaseSources(ctx context.Context, work func(ctx context.Context) error) error {
@@ -73,10 +89,10 @@ func (manager *Manager) withReleaseSources(ctx context.Context, work func(ctx co
 	return work(ctx)
 }
 
-func (manager *Manager) requireSource(ctx context.Context, backendID string, wanted backendinventory.SourceKind) (backendinventory.Source, error) {
+func (manager *Manager) requireSource(ctx context.Context, backendID string, wanted ...backendinventory.SourceKind) (backendinventory.Source, error) {
 	source, err := manager.Source(ctx, backendID)
-	if err == nil && source.Kind != wanted {
-		err = invalidRequest("this needs the source %q, but %s uses the source %q", wanted, backendID, source.Kind)
+	if err == nil && !slices.Contains(wanted, source.Kind) {
+		err = invalidRequest("this needs one of the sources %q, but %s uses the source %q", wanted, backendID, source.Kind)
 	}
 	return source, err
 }
@@ -91,10 +107,10 @@ func mayCheckAgain(previous backendinventory.UpdateCheck, now time.Time) error {
 	return nil
 }
 
-func checkResult(previous backendinventory.UpdateCheck, offer backendrelease.UpdateOffer, checkErr error, now time.Time) backendinventory.UpdateCheck {
+func checkResult(previous backendinventory.UpdateCheck, found *backendinventory.FoundRelease, checkErr error, now time.Time) backendinventory.UpdateCheck {
 	next := backendinventory.UpdateCheck{BackendID: previous.BackendID, CheckedAt: now}
 	if checkErr == nil {
-		next.SucceededAt, next.Found = now, foundRelease(offer)
+		next.SucceededAt, next.Found = now, found
 		return next
 	}
 	next.SucceededAt, next.Found, next.Error = previous.SucceededAt, previous.Found, checkErr.Error()
@@ -109,7 +125,7 @@ func foundRelease(offer backendrelease.UpdateOffer) *backendinventory.FoundRelea
 	return &backendinventory.FoundRelease{
 		ReleaseID: offer.Release.ID, Version: offer.Release.Tag, PublishedAt: offer.Release.PublishedAt,
 		Build: offer.Build.Label(), Files: recordedFiles(offer.Files), Trust: releaseTrust(offer.Signed),
-		Fallback: offer.Fallback, NeedsChoice: offer.NeedsChoice, Reason: offer.Reason,
+		Fallback: offer.Fallback, Rolling: offer.Release.Rolling, NeedsChoice: offer.NeedsChoice, Reason: offer.Reason,
 	}
 }
 

@@ -12,14 +12,16 @@ type Release struct {
 	Tag         string
 	PublishedAt time.Time
 	Prerelease  bool
+	Rolling     bool
 	Assets      []Asset
 }
 
 type Asset struct {
-	Name   string
-	URL    string
-	SHA256 string
-	Size   int64
+	Name      string
+	URL       string
+	SHA256    string
+	Size      int64
+	UpdatedAt time.Time
 }
 
 type ResolvedRelease struct {

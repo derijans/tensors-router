@@ -1,0 +1,10 @@
+cudart-sd-bin-win-cu12-x64.zip
+sd-master-a70c685-bin-Darwin-macOS-26.7.3-arm64.zip
+sd-master-a70c685-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip
+sd-master-a70c685-bin-Linux-Ubuntu-24.04-x86_64-rocm-10.1.0.zip
+sd-master-a70c685-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip
+sd-master-a70c685-bin-Linux-Ubuntu-24.04-x86_64.zip
+sd-master-a70c685-bin-win-cpu-x64.zip
+sd-master-a70c685-bin-win-cuda12-x64.zip
+sd-master-a70c685-bin-win-rocm-10.1.0-x64.zip
+sd-master-a70c685-bin-win-vulkan-x64.zip

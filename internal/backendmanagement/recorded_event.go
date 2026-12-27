@@ -12,7 +12,11 @@ type recordedEvent struct {
 }
 
 func (event recordedEvent) succeed(ctx context.Context, records backendinventory.Records) error {
-	return records.FinishEvent(ctx, event.id, backendinventory.ResultSucceeded, "")
+	return event.succeedWith(ctx, records, "")
+}
+
+func (event recordedEvent) succeedWith(ctx context.Context, records backendinventory.Records, detail string) error {
+	return records.FinishEvent(ctx, event.id, backendinventory.ResultSucceeded, detail)
 }
 
 func (manager *Manager) recordEvent(ctx context.Context, subject backendinventory.EventSubject, work func(recordedEvent) error) error {

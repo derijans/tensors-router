@@ -28,6 +28,8 @@ type ConfirmationError struct {
 	problem string
 }
 
+var errConfirmationWithoutDigests = &ConfirmationError{problem: "the confirmation needs the SHA-256 of every file that was shown"}
+
 func (err *ConfirmationError) Error() string { return err.problem }
 
 func (source OfficialSource) Select(ctx context.Context, node Node, confirmed ConfirmedBuild) (SelectedBuild, error) {
@@ -44,6 +46,9 @@ func (source OfficialSource) Select(ctx context.Context, node Node, confirmed Co
 	}
 	if !confirmed.AcceptUnsigned {
 		return SelectedBuild{}, ErrUnsignedNotAccepted
+	}
+	if source.Kind.RollingRelease != "" && confirmed.ReleaseID == source.Kind.RollingRelease {
+		return source.selectRollingBuild(ctx, node, confirmed)
 	}
 	selected, err := filter.selectPublished(ctx, source.GitHub, source.Kind.OfficialRepositoryURL, confirmed)
 	if err != nil {
@@ -62,7 +67,7 @@ func SelectFromRepository(ctx context.Context, published PublishedReleases, repo
 
 func (filter buildFilter) selectPublished(ctx context.Context, published PublishedReleases, repositoryURL string, confirmed ConfirmedBuild) (SelectedBuild, error) {
 	if len(confirmed.SHA256) == 0 {
-		return SelectedBuild{}, &ConfirmationError{problem: "the confirmation needs the SHA-256 of every file that was shown"}
+		return SelectedBuild{}, errConfirmationWithoutDigests
 	}
 	release, err := published.Release(ctx, repositoryURL, confirmed.ReleaseID)
 	if err != nil {

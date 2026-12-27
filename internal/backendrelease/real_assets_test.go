@@ -14,7 +14,9 @@ import (
 const (
 	koboldRelease       = "koboldcpp-v1.127"
 	llamaRelease        = "llama-server-b13656"
+	koboldRolling       = "koboldcpp-rolling"
 	sdRelease           = "sd-server-master-1288-addada6"
+	sdReleaseWithCUDA   = "sd-server-master-1346-a70c685"
 	whisperRelease      = "whisper-server-b5907"
 	olderWhisperRelease = "whisper-server-b5130"
 )
@@ -70,6 +72,11 @@ func TestRealReleaseAssetsResolveForEveryPlatform(t *testing.T) {
 		{"kobold linux cpu", backendkind.KoboldCPP, koboldRelease, cpuNode("linux", "amd64"), []string{"koboldcpp-linux-x64-nocuda"}},
 		{"kobold linux rocm", backendkind.KoboldCPP, koboldRelease, rocmNode("linux", "amd64", ""), []string{"koboldcpp-linux-x64-nocuda"}},
 		{"kobold linux arm64", backendkind.KoboldCPP, koboldRelease, cpuNode("linux", "arm64"), noFittingBuild},
+		{"kobold rolling linux rocm", backendkind.KoboldCPP, koboldRolling, rocmNode("linux", "amd64", ""), []string{"koboldcpp-linux-x64-rocm"}},
+		{"kobold rolling linux nvidia", backendkind.KoboldCPP, koboldRolling, cudaNode("linux", "amd64", "13.1"), []string{"koboldcpp-linux-x64"}},
+		{"kobold rolling linux vulkan", backendkind.KoboldCPP, koboldRolling, vulkanNode("linux", "amd64"), []string{"koboldcpp-linux-x64-nocuda"}},
+		{"kobold rolling windows arm64", backendkind.KoboldCPP, koboldRolling, cpuNode("windows", "arm64"), []string{"koboldcpp-arm64.exe"}},
+		{"kobold rolling windows nvidia", backendkind.KoboldCPP, koboldRolling, cudaNode("windows", "amd64", "13.1"), []string{"koboldcpp.exe"}},
 		{"kobold mac arm64", backendkind.KoboldCPP, koboldRelease, metalNode("arm64"), []string{"koboldcpp-mac-arm64"}},
 		{"kobold mac amd64", backendkind.KoboldCPP, koboldRelease, metalNode("amd64"), noFittingBuild},
 
@@ -107,6 +114,8 @@ func TestRealReleaseAssetsResolveForEveryPlatform(t *testing.T) {
 		{"sd linux rocm", backendkind.SDServer, sdRelease, rocmNode("linux", "amd64", "10.1.0"), []string{"sd-master-addada6-bin-Linux-Ubuntu-24.04-x86_64-rocm-10.1.0.zip"}},
 		{"sd linux vulkan", backendkind.SDServer, sdRelease, vulkanNode("linux", "amd64"), []string{"sd-master-addada6-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip"}},
 		{"sd linux nvidia has no build", backendkind.SDServer, sdRelease, cudaNode("linux", "amd64", "13.5"), noFittingBuild},
+		{"sd linux nvidia with the cuda libraries in the archive", backendkind.SDServer, sdReleaseWithCUDA, cudaNode("linux", "amd64", "13.5"), []string{"sd-master-a70c685-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip"}},
+		{"sd windows nvidia next to a linux cuda build", backendkind.SDServer, sdReleaseWithCUDA, cudaNode("windows", "amd64", "12.0"), []string{"sd-master-a70c685-bin-win-cuda12-x64.zip", "cudart-sd-bin-win-cu12-x64.zip"}},
 		{"sd linux arm64", backendkind.SDServer, sdRelease, cpuNode("linux", "arm64"), noFittingBuild},
 		{"sd mac arm64", backendkind.SDServer, sdRelease, metalNode("arm64"), []string{"sd-master-addada6-bin-Darwin-macOS-26.7.3-arm64.zip"}},
 

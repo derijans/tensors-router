@@ -8,10 +8,14 @@ import (
 	"net/http"
 	"time"
 
+	"tensors-router/internal/backendinventory"
 	"tensors-router/internal/backendrelease"
 )
 
-const longestDownloadPause = 60 * time.Second
+const (
+	longestDownloadPause = 60 * time.Second
+	longestETag          = 200
+)
 
 var errDownloadStalled = errors.New("the download stopped because no data arrived for too long")
 
@@ -22,11 +26,25 @@ type downloads struct {
 
 func (downloads downloads) payload(file backendrelease.Asset) Payload {
 	return Payload{FileName: file.Name, SizeBytes: file.Size, SHA256: file.SHA256, Open: func(ctx context.Context) (io.ReadCloser, error) {
-		return downloads.open(ctx, file)
+		content, err := downloads.open(ctx, file)
+		if err != nil {
+			return nil, err
+		}
+		return content, nil
 	}}
 }
 
-func (downloads downloads) open(ctx context.Context, file backendrelease.Asset) (io.ReadCloser, error) {
+func (downloads downloads) describe(ctx context.Context, file backendrelease.Asset) (backendinventory.Payload, error) {
+	content, err := downloads.open(ctx, file)
+	if err != nil {
+		return backendinventory.Payload{}, err
+	}
+	defer content.Close()
+	etag, modifiedAt := content.FileVersion()
+	return backendinventory.Payload{Name: file.Name, SizeBytes: content.AnnouncedBytes(), ETag: etag, ModifiedAt: modifiedAt}, nil
+}
+
+func (downloads downloads) open(ctx context.Context, file backendrelease.Asset) (*download, error) {
 	if err := backendrelease.ValidateHTTPSURL(file.URL); err != nil {
 		return nil, fmt.Errorf("the download address of %s %w", file.Name, err)
 	}
@@ -48,7 +66,7 @@ func (downloads downloads) open(ctx context.Context, file backendrelease.Asset) 
 		return nil, fmt.Errorf("download from %s: %w", request.URL.Hostname(), err)
 	}
 	stop := time.AfterFunc(downloads.longestPause, func() { cancel(errDownloadStalled) })
-	return &download{ctx: ctx, cancel: cancel, body: response.Body, stop: stop, longestPause: downloads.longestPause, announced: max(response.ContentLength, 0)}, nil
+	return &download{ctx: ctx, cancel: cancel, body: response.Body, stop: stop, longestPause: downloads.longestPause, announced: max(response.ContentLength, 0), header: response.Header}, nil
 }
 
 func checkAnnouncement(response *http.Response, file backendrelease.Asset) error {
@@ -73,10 +91,21 @@ type download struct {
 	stop         *time.Timer
 	longestPause time.Duration
 	announced    int64
+	header       http.Header
 }
 
 func (download *download) AnnouncedBytes() int64 {
 	return download.announced
+}
+
+func (download *download) FileVersion() (etag string, modifiedAt time.Time) {
+	if etag = download.header.Get("ETag"); len(etag) > longestETag {
+		etag = ""
+	}
+	if parsed, err := http.ParseTime(download.header.Get("Last-Modified")); err == nil {
+		modifiedAt = parsed.UTC()
+	}
+	return etag, modifiedAt
 }
 
 func (download *download) Read(buffer []byte) (int, error) {

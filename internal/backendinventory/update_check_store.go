@@ -17,6 +17,7 @@ type FoundRelease struct {
 	Files       []Payload `json:"files"`
 	Trust       Trust     `json:"trust"`
 	Fallback    bool      `json:"fallback"`
+	Rolling     bool      `json:"rolling,omitempty"`
 	NeedsChoice bool      `json:"needs_choice"`
 	Reason      string    `json:"reason"`
 }

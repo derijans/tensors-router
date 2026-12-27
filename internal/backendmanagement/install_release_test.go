@@ -186,7 +186,7 @@ func TestABuildOfAnotherRepository(t *testing.T) {
 	}
 	world.feed.TakeOffline()
 	choices, err := node.manager.Releases(t.Context(), backendkind.LlamaServer)
-	if err != nil || len(choices) != 1 || len(choices[0].Builds) != 1 || choices[0].Builds[0].Build.AssetName != build.Name {
+	if err != nil || len(choices.Releases) != 1 || len(choices.Releases[0].Builds) != 1 || choices.Releases[0].Builds[0].Build.AssetName != build.Name {
 		t.Fatalf("choices = %+v (%v)", choices, err)
 	}
 	if _, err := node.tryInstallRelease(t, confirmed("7", other)); err == nil {

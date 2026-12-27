@@ -15,15 +15,40 @@ type storedReleases struct {
 	now       func() time.Time
 }
 
+type releaseLookup func(ctx context.Context, knownETag string) (backendrelease.ReleaseListing, error)
+
 func (stored *storedReleases) Releases(ctx context.Context, repositoryURL string) ([]backendrelease.Release, error) {
-	known, err := stored.inventory.Read().ReleaseList(ctx, repositoryURL)
+	return stored.lookUp(ctx, repositoryURL, func(ctx context.Context, knownETag string) (backendrelease.ReleaseListing, error) {
+		return stored.github.List(ctx, repositoryURL, knownETag)
+	})
+}
+
+func (stored *storedReleases) TaggedRelease(ctx context.Context, repositoryURL string, tag string) (backendrelease.Release, error) {
+	releases, err := stored.lookUp(ctx, taggedReleaseAddress(repositoryURL, tag), func(ctx context.Context, knownETag string) (backendrelease.ReleaseListing, error) {
+		return stored.github.Tagged(ctx, repositoryURL, tag, knownETag)
+	})
+	if err != nil {
+		return backendrelease.Release{}, err
+	}
+	if len(releases) == 0 {
+		return backendrelease.Release{}, backendrelease.ErrReleaseGone
+	}
+	return releases[0], nil
+}
+
+func taggedReleaseAddress(repositoryURL string, tag string) string {
+	return repositoryURL + "/releases/tag/" + tag
+}
+
+func (stored *storedReleases) lookUp(ctx context.Context, address string, ask releaseLookup) ([]backendrelease.Release, error) {
+	known, err := stored.inventory.Read().ReleaseList(ctx, address)
 	if err != nil {
 		return nil, err
 	}
 	if age := stored.now().Sub(known.FetchedAt); age >= 0 && age < freshReleaseListAge {
 		return known.Releases, nil
 	}
-	listing, err := stored.github.List(ctx, repositoryURL, known.ETag)
+	listing, err := ask(ctx, known.ETag)
 	if err != nil {
 		return nil, err
 	}

@@ -38,7 +38,7 @@ func (manager *Manager) activate(ctx context.Context, operation *Operation, inst
 		launched := manager.launchable(installation)
 		operation.enter(StepTestStart)
 		if err := testStart(ctx, installation.BackendID, launched.BinaryPath); err != nil {
-			return err
+			return withRuntimeSteps(err, installation)
 		}
 		operation.enter(StepWaitingForIdle)
 		return manager.replaceRunning(ctx, operation, installation, event)
@@ -52,7 +52,11 @@ func (manager *Manager) replaceRunning(ctx context.Context, operation *Operation
 	}
 	saveAsActive := func(ctx context.Context) error {
 		return manager.inventory.Change(ctx, func(records backendinventory.Records) error {
-			return errors.Join(records.SetActive(ctx, installation.BackendID, installation.ID), event.succeed(ctx, records))
+			return errors.Join(
+				forgetCheckOfOtherChannel(ctx, records, installation),
+				records.SetActive(ctx, installation.BackendID, installation.ID),
+				event.succeed(ctx, records),
+			)
 		})
 	}
 	change := backendlaunch.SwitchInstallation(manager.selections[installation.BackendID], manager.launchable(installation), saveAsActive)

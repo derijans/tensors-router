@@ -6,6 +6,7 @@ import (
 
 	"tensors-router/internal/backendinventory"
 	"tensors-router/internal/backendkind"
+	"tensors-router/internal/backendrelease"
 )
 
 func (manager *Manager) Source(ctx context.Context, backendID string) (backendinventory.Source, error) {
@@ -43,6 +44,9 @@ func replaceSource(ctx context.Context, records backendinventory.Records, next b
 	forgotten := records.ForgetUpdateCheck(ctx, next.BackendID)
 	if previous.Kind == backendinventory.SourceGitHub {
 		forgotten = errors.Join(forgotten, records.ForgetReleaseList(ctx, previous.RepositoryURL))
+	}
+	if linked, isReleaseFile := backendrelease.ParseGitHubReleaseFile(previous.LinkURL); isReleaseFile {
+		forgotten = errors.Join(forgotten, records.ForgetReleaseList(ctx, taggedReleaseAddress(linked.Repository.URL(), linked.Tag)))
 	}
 	subject := backendinventory.EventSubject{BackendID: next.BackendID, Action: backendinventory.ActionChangeSource}
 	return errors.Join(forgotten, records.PutSource(ctx, next), records.AddEvent(ctx, subject, backendinventory.ResultSucceeded, next.String()))

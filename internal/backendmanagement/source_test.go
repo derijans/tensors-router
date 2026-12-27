@@ -93,7 +93,7 @@ func TestSourcesThatCannotBeUsedAreRefused(t *testing.T) {
 	before := node.source(t, backendkind.LlamaServer)
 	for name, source := range map[string]backendinventory.Source{
 		"unknown kind":          {Kind: "ftp"},
-		"link without checksum": {Kind: backendinventory.SourceLink, LinkURL: "https://example.com/llama.zip"},
+		"link with half a hash": {Kind: backendinventory.SourceLink, LinkURL: "https://example.com/llama.zip", LinkSHA256: digest[:32]},
 		"link over http":        {Kind: backendinventory.SourceLink, LinkURL: "http://example.com/llama.zip", LinkSHA256: digest},
 		"link with parameters":  {Kind: backendinventory.SourceLink, LinkURL: "https://example.com/llama.zip?key=1", LinkSHA256: digest},
 		"other host":            {Kind: backendinventory.SourceGitHub, RepositoryURL: "https://example.com/owner/name"},

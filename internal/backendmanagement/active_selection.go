@@ -53,6 +53,11 @@ func (manager *Manager) startableInstallation(ctx context.Context, kind backendk
 	return manager.launchable(installation), nil
 }
 
+func (manager *Manager) isSelected(installation backendinventory.Installation) bool {
+	selected, err := manager.selections[installation.BackendID].Current()
+	return err == nil && selected == manager.launchable(installation)
+}
+
 func (manager *Manager) launchable(installation backendinventory.Installation) backendlaunch.Installation {
 	return backendlaunch.Installation{ID: installation.ID, BinaryPath: manager.directory.ExecutablePath(installation)}
 }

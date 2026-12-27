@@ -3,8 +3,6 @@ package backendmanagement
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"strings"
@@ -17,11 +15,9 @@ import (
 )
 
 const (
-	testStartLimit     = 30 * time.Second
-	outputCloseLimit   = 5 * time.Second
-	shownOutputLines   = 15
-	missingLibraryHint = "a library the program needs is missing or does not fit; install the program together with its libraries as one archive"
-	missingLoaderHint  = "this system cannot start programs of this kind, for example a glibc program on Alpine Linux; use a build made for this system"
+	testStartLimit   = 30 * time.Second
+	outputCloseLimit = 5 * time.Second
+	shownOutputLines = 15
 )
 
 var (
@@ -33,26 +29,6 @@ var (
 		backendkind.WhisperServer: "--help",
 	}
 )
-
-type TestStartError struct {
-	Argument string
-	Cause    error
-	Hint     string
-	Output   string
-}
-
-func (err *TestStartError) Error() string {
-	message := fmt.Sprintf("the test start of the program with %s failed: %v", err.Argument, err.Cause)
-	if err.Hint != "" {
-		message += "; " + err.Hint
-	}
-	if err.Output != "" {
-		message += "\n" + err.Output
-	}
-	return message
-}
-
-func (err *TestStartError) Unwrap() error { return err.Cause }
 
 func testStart(ctx context.Context, backendID string, binaryPath string) error {
 	argument, testable := testStartArguments[backendID]
@@ -92,34 +68,4 @@ func testStartWithin(parent context.Context, limit time.Duration, binaryPath str
 func lastLines(output string, count int) string {
 	lines := strings.Split(strings.TrimSpace(output), "\n")
 	return strings.Join(lines[max(0, len(lines)-count):], "\n")
-}
-
-const (
-	windowsLibraryNotFound    = 0xC0000135
-	windowsEntryPointNotFound = 0xC0000139
-	windowsInvalidImage       = 0xC000007B
-)
-
-func startFailureHint(err error, output string) string {
-	switch {
-	case lacksLibrary(err, output):
-		return missingLibraryHint
-	case errors.Is(err, fs.ErrNotExist):
-		return missingLoaderHint
-	default:
-		return ""
-	}
-}
-
-func lacksLibrary(err error, output string) bool {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		switch uint32(exit.ExitCode()) {
-		case windowsLibraryNotFound, windowsEntryPointNotFound, windowsInvalidImage:
-			return true
-		}
-	}
-	return strings.Contains(output, "error while loading shared libraries") ||
-		strings.Contains(output, "Library not loaded") ||
-		strings.Contains(output, "symbol lookup error")
 }

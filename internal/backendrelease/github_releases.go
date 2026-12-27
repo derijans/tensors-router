@@ -52,11 +52,12 @@ type gitHubRelease struct {
 }
 
 type gitHubAsset struct {
-	Name               string `json:"name"`
-	BrowserDownloadURL string `json:"browser_download_url"`
-	Digest             string `json:"digest"`
-	Size               int64  `json:"size"`
-	State              string `json:"state"`
+	Name               string    `json:"name"`
+	BrowserDownloadURL string    `json:"browser_download_url"`
+	Digest             string    `json:"digest"`
+	Size               int64     `json:"size"`
+	State              string    `json:"state"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 func NewGitHubReleases(client *http.Client) *GitHubReleases {
@@ -81,6 +82,28 @@ func (source *GitHubReleases) List(ctx context.Context, repositoryURL string, kn
 		return ReleaseListing{}, fmt.Errorf("GitHub answered the request for the releases of %s/%s with status %d", repository.Owner, repository.Name, response.StatusCode)
 	}
 	return ReleaseListing{Releases: publicReleases(published), ETag: response.Header.Get("ETag")}, nil
+}
+
+func (source *GitHubReleases) Tagged(ctx context.Context, repositoryURL string, tag string, knownETag string) (ReleaseListing, error) {
+	repository, err := ParseGitHubRepository(repositoryURL)
+	if err != nil {
+		return ReleaseListing{}, fmt.Errorf("the repository address %w", err)
+	}
+	var published gitHubRelease
+	response, err := source.get(ctx, repository, "/tags/"+url.PathEscape(tag), knownETag, &published)
+	if err != nil {
+		return ReleaseListing{}, err
+	}
+	switch response.StatusCode {
+	case http.StatusNotModified:
+		return ReleaseListing{ETag: knownETag, NotModified: true}, nil
+	case http.StatusNotFound:
+		return ReleaseListing{}, nil
+	case http.StatusOK:
+		return ReleaseListing{Releases: publicReleases([]gitHubRelease{published}), ETag: response.Header.Get("ETag")}, nil
+	default:
+		return ReleaseListing{}, fmt.Errorf("GitHub answered the request for release %s of %s/%s with status %d", tag, repository.Owner, repository.Name, response.StatusCode)
+	}
 }
 
 func (source *GitHubReleases) Release(ctx context.Context, repositoryURL string, releaseID string) (Release, error) {
@@ -167,7 +190,7 @@ func finishedAssets(published []gitHubAsset) []Asset {
 	assets := make([]Asset, 0, len(published))
 	for _, asset := range published {
 		if asset.State == "" || asset.State == finishedAssetState {
-			assets = append(assets, Asset{Name: asset.Name, URL: asset.BrowserDownloadURL, SHA256: sha256FromDigest(asset.Digest), Size: asset.Size})
+			assets = append(assets, Asset{Name: asset.Name, URL: asset.BrowserDownloadURL, SHA256: sha256FromDigest(asset.Digest), Size: asset.Size, UpdatedAt: asset.UpdatedAt})
 		}
 	}
 	return assets

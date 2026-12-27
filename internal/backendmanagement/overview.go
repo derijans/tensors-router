@@ -13,6 +13,7 @@ import (
 type BackendOverview struct {
 	Kind          backendkind.Kind
 	Selected      backendlaunch.Installation
+	WrapperPath   string
 	Unavailable   error
 	Running       []backendlaunch.Installation
 	Active        backendinventory.Active
@@ -46,7 +47,7 @@ func (manager *Manager) Overview(ctx context.Context) ([]BackendOverview, error)
 }
 
 func (manager *Manager) overviewOf(ctx context.Context, kind backendkind.Kind) (BackendOverview, error) {
-	overview := BackendOverview{Kind: kind}
+	overview := BackendOverview{Kind: kind, WrapperPath: wrapperPathOf(manager.settings.Effective(), kind.ID)}
 	overview.Selected, overview.Unavailable = manager.selections[kind.ID].Current()
 	if runtimes, err := manager.connectedRuntimes(); err == nil {
 		overview.Running = runtimes.RunningBackendInstallations(kind.ID)

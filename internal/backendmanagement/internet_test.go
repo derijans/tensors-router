@@ -40,6 +40,7 @@ type internet struct {
 	mu             sync.Mutex
 	releases       map[string][]publishedRelease
 	files          map[string][]byte
+	fileHeaders    map[string]http.Header
 	gitHubAnswer   http.HandlerFunc
 	gitHubRequests int
 	downloads      []string
@@ -54,16 +55,17 @@ type publishedRelease struct {
 }
 
 type publishedAsset struct {
-	Name    string `json:"name"`
-	Address string `json:"browser_download_url"`
-	Digest  string `json:"digest"`
-	Size    int    `json:"size"`
-	State   string `json:"state"`
+	Name    string    `json:"name"`
+	Address string    `json:"browser_download_url"`
+	Digest  string    `json:"digest"`
+	Size    int       `json:"size"`
+	State   string    `json:"state"`
+	Updated time.Time `json:"updated_at"`
 }
 
 func newInternet(t *testing.T) *internet {
 	t.Helper()
-	world := &internet{feed: feedtest.New(t), releases: map[string][]publishedRelease{}, files: map[string][]byte{}}
+	world := &internet{feed: feedtest.New(t), releases: map[string][]publishedRelease{}, files: map[string][]byte{}, fileHeaders: map[string]http.Header{}}
 	server := httptest.NewTLSServer(world)
 	t.Cleanup(server.Close)
 	address, err := url.Parse(server.URL)
@@ -113,16 +115,18 @@ func (world *internet) serveGitHub(writer http.ResponseWriter, request *http.Req
 		http.NotFound(writer, request)
 		return
 	}
+	var answer any = releases
 	if wantedID = strings.Trim(wantedID, "/"); wantedID != "" {
-		index := slices.IndexFunc(releases, func(release publishedRelease) bool { return strconv.FormatInt(release.ID, 10) == wantedID })
+		index := slices.IndexFunc(releases, func(release publishedRelease) bool {
+			return strconv.FormatInt(release.ID, 10) == wantedID || "tags/"+release.Tag == wantedID
+		})
 		if index < 0 {
 			http.NotFound(writer, request)
 			return
 		}
-		_ = json.NewEncoder(writer).Encode(releases[index])
-		return
+		answer = releases[index]
 	}
-	content, _ := json.Marshal(releases)
+	content, _ := json.Marshal(answer)
 	digest := sha256.Sum256(content)
 	etag := `W/"` + hex.EncodeToString(digest[:]) + `"`
 	if request.Header.Get("If-None-Match") == etag {
@@ -137,14 +141,41 @@ func (world *internet) serveDownload(writer http.ResponseWriter, request *http.R
 	name := path.Base(request.URL.Path)
 	world.mu.Lock()
 	content, exists := world.files[name]
+	headers := world.fileHeaders[name]
 	world.downloads = append(world.downloads, name)
 	world.mu.Unlock()
 	if !exists {
 		http.NotFound(writer, request)
 		return
 	}
+	for header, values := range headers {
+		writer.Header()[header] = values
+	}
 	writer.Header().Set("Content-Length", strconv.Itoa(len(content)))
 	_, _ = writer.Write(content)
+}
+
+func (world *internet) describeFile(name string, etag string, modifiedAt time.Time) {
+	headers := http.Header{}
+	if etag != "" {
+		headers.Set("ETag", etag)
+	}
+	if !modifiedAt.IsZero() {
+		headers.Set("Last-Modified", modifiedAt.UTC().Format(http.TimeFormat))
+	}
+	world.mu.Lock()
+	defer world.mu.Unlock()
+	world.fileHeaders[name] = headers
+}
+
+func (world *internet) republish(repository string, tag string, assets ...publishedAsset) {
+	world.mu.Lock()
+	defer world.mu.Unlock()
+	for index := range world.releases[repository] {
+		if world.releases[repository][index].Tag == tag {
+			world.releases[repository][index].Assets = assets
+		}
+	}
 }
 
 func (world *internet) refuseGitHubUntil(reset time.Time) {

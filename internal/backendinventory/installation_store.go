@@ -68,6 +68,15 @@ func (records Records) SetFileState(ctx context.Context, id string, state FileSt
 	return nil
 }
 
+func (records Records) RecordReceivedAgain(ctx context.Context, id string, payloads []Payload, trust Trust) error {
+	encoded, err := json.Marshal(payloads)
+	if err != nil {
+		return err
+	}
+	_, err = records.database.ExecContext(ctx, `UPDATE backend_installations SET payloads = ?, trust = ? WHERE id = ?`, string(encoded), trust, id)
+	return err
+}
+
 type rowScanner interface {
 	Scan(destinations ...any) error
 }

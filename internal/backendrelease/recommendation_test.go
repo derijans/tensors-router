@@ -33,7 +33,9 @@ func TestRealReleaseAssetsAreUnderstoodOrListed(t *testing.T) {
 			"llama-b13656-bin-ubuntu-sycl-fp32-x64.tar.gz",
 			"llama-b13656-bin-win-opencl-adreno-arm64.zip",
 		}},
+		{backendkind.KoboldCPP, koboldRolling, nil, []string{"koboldcpp-linux-x64-oldpc", "koboldcpp-oldpc.exe"}},
 		{backendkind.SDServer, sdRelease, nil, nil},
+		{backendkind.SDServer, sdReleaseWithCUDA, nil, nil},
 		{backendkind.WhisperServer, whisperRelease, []string{"whisper-b5907-xcframework.zip"}, []string{"whisper-bin-win-opencl-adreno-arm64.zip", "whisper-blas-bin-Win32.zip", "whisper-blas-bin-x64.zip"}},
 		{backendkind.WhisperServer, olderWhisperRelease, []string{"whisper-b5130-xcframework.zip"}, []string{"whisper-bin-win-opencl-adreno-arm64.zip", "whisper-blas-bin-Win32.zip", "whisper-blas-bin-x64.zip"}},
 	}
@@ -80,6 +82,7 @@ func TestFallbackExplainsWhyTheGPUBuildDoesNotFit(t *testing.T) {
 		build   string
 		reason  string
 	}{
+		{"kobold rocm build missing", backendkind.KoboldCPP, koboldRelease, rocmNode("linux", "amd64", "10.1"), "koboldcpp-linux-x64-nocuda", "no build with ROCm"},
 		{"old driver", backendkind.LlamaServer, llamaRelease, cudaNode("windows", "amd64", "11.8"), "llama-b13656-bin-win-cpu-x64.zip", "supports CUDA 11.8"},
 		{"old driver with vulkan", backendkind.LlamaServer, llamaRelease, withVulkan(cudaNode("windows", "amd64", "11.8")), "llama-b13656-bin-win-vulkan-x64.zip", "supports CUDA 11.8"},
 		{"other rocm version", backendkind.LlamaServer, llamaRelease, rocmNode("windows", "amd64", "7.2"), "llama-b13656-bin-win-cpu-x64.zip", "installed ROCm 7"},

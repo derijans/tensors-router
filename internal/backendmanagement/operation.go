@@ -37,6 +37,7 @@ type Progress struct {
 	Cancellable    bool
 	StartedAt      time.Time
 	FinishedAt     time.Time
+	Note           string
 	Err            error
 }
 
@@ -124,6 +125,10 @@ func (operation *Operation) expect(bytes int64) {
 func (operation *Operation) recordReceived(files []backendinventory.Payload) {
 	operation.update(func(progress *Progress) { progress.ReceivedFiles = files })
 	close(operation.received)
+}
+
+func (operation *Operation) useInstalled(installationID string, note string) {
+	operation.update(func(progress *Progress) { progress.InstallationID, progress.Note = installationID, note })
 }
 
 func (operation *Operation) Write(content []byte) (int, error) {

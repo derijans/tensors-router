@@ -51,6 +51,7 @@ var problemsByCause = []struct {
 	{backendmanagement.ErrSourceChanged, problem{http.StatusConflict, "backend_source_changed"}},
 	{backendinventory.ErrUnknownInstallation, problem{http.StatusNotFound, "backend_installation_not_found"}},
 	{backendrelease.ErrUnsignedNotAccepted, problem{http.StatusConflict, "unsigned_build_not_confirmed"}},
+	{backendmanagement.ErrUncheckedNotAccepted, problem{http.StatusConflict, "unchecked_file_not_confirmed"}},
 	{backendrelease.ErrReleaseGone, problem{http.StatusConflict, "backend_release_gone"}},
 	{transportbody.ErrBodyStalled, uploadStalled},
 }

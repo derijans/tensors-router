@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"tensors-router/internal/backendarchive"
 	"tensors-router/internal/backendinventory"
@@ -20,6 +21,10 @@ type announcedContent interface {
 	AnnouncedBytes() int64
 }
 
+type versionedContent interface {
+	FileVersion() (etag string, modifiedAt time.Time)
+}
+
 type Payload struct {
 	FileName  string
 	SizeBytes int64
@@ -29,7 +34,7 @@ type Payload struct {
 
 func (request InstallRequest) validatePayloads() error {
 	for _, payload := range request.payloads() {
-		if err := payload.validate(request.Provenance.Origin); err != nil {
+		if err := payload.validate(request.Provenance.Trust); err != nil {
 			return err
 		}
 	}
@@ -44,7 +49,7 @@ func (request InstallRequest) validatePayloads() error {
 	return nil
 }
 
-func (payload Payload) validate(origin backendinventory.Origin) error {
+func (payload Payload) validate(trust backendinventory.Trust) error {
 	if payload.Open == nil {
 		return invalidRequest("the backend file is missing")
 	}
@@ -54,7 +59,7 @@ func (payload Payload) validate(origin backendinventory.Origin) error {
 	if payload.SizeBytes < 0 || payload.SizeBytes > MaximumPayloadBytes {
 		return invalidRequest("the backend file must not be larger than %d GiB", MaximumPayloadBytes>>30)
 	}
-	if payload.SHA256 == "" && origin != backendinventory.OriginUploaded {
+	if payload.SHA256 == "" && trust != backendinventory.TrustUploaded && trust != backendinventory.TrustUnchecked {
 		return invalidRequest("a downloaded backend needs a SHA-256 to compare with")
 	}
 	if payload.SHA256 != "" && !backendrelease.ValidSHA256(strings.ToLower(payload.SHA256)) {
@@ -115,6 +120,9 @@ func (manager *Manager) receive(ctx context.Context, operation *Operation, stagi
 		return backendinventory.Payload{}, fmt.Errorf("receive the backend file: %w", err)
 	}
 	received := backendinventory.Payload{Name: backendinventory.CleanFileName(payload.FileName), SHA256: digest, SizeBytes: size}
+	if versioned, isVersioned := content.(versionedContent); isVersioned {
+		received.ETag, received.ModifiedAt = versioned.FileVersion()
+	}
 	return received, payload.compare(received, limit)
 }
 

@@ -33,6 +33,7 @@ type BackendRuntimeOverview struct {
 	DisplayName            string                `json:"display_name"`
 	OfficialRepository     string                `json:"official_repository"`
 	BinaryPath             string                `json:"binary_path,omitempty"`
+	WrapperPath            string                `json:"wrapper_path,omitempty"`
 	Unavailable            string                `json:"unavailable,omitempty"`
 	ActiveInstallationID   string                `json:"active_installation_id,omitempty"`
 	PreviousInstallationID string                `json:"previous_installation_id,omitempty"`
@@ -99,6 +100,7 @@ type FoundBackendRelease struct {
 	Files       []BackendFile `json:"files"`
 	Trust       string        `json:"trust"`
 	Fallback    bool          `json:"fallback"`
+	Rolling     bool          `json:"rolling"`
 	NeedsChoice bool          `json:"needs_choice"`
 	Reason      string        `json:"reason,omitempty"`
 }
@@ -114,6 +116,7 @@ type BackendOperation struct {
 	ExpectedBytes  int64         `json:"expected_bytes"`
 	Files          []BackendFile `json:"files"`
 	Cancellable    bool          `json:"cancellable"`
+	Note           string        `json:"note,omitempty"`
 	Error          string        `json:"error,omitempty"`
 	StartedAt      *time.Time    `json:"started_at,omitempty"`
 	FinishedAt     *time.Time    `json:"finished_at,omitempty"`
@@ -145,6 +148,7 @@ type BackendEventsResponse struct {
 
 type BackendReleasesResponse struct {
 	Releases []BackendReleaseChoice `json:"releases"`
+	Rolling  []BackendReleaseChoice `json:"rolling"`
 }
 
 type BackendReleaseChoice struct {
@@ -156,13 +160,19 @@ type BackendReleaseChoice struct {
 }
 
 type BackendBuildChoice struct {
-	FileName    string        `json:"file_name"`
-	Label       string        `json:"label"`
-	Files       []BackendFile `json:"files"`
-	Recognized  bool          `json:"recognized"`
-	Recommended bool          `json:"recommended"`
-	Signed      bool          `json:"signed"`
-	Problem     string        `json:"problem,omitempty"`
+	FileName       string                 `json:"file_name"`
+	Label          string                 `json:"label"`
+	Files          []BackendFile          `json:"files"`
+	Recognized     bool                   `json:"recognized"`
+	Recommended    bool                   `json:"recommended"`
+	Signed         bool                   `json:"signed"`
+	Problem        string                 `json:"problem,omitempty"`
+	MissingRuntime *BackendMissingRuntime `json:"missing_runtime,omitempty"`
+}
+
+type BackendMissingRuntime struct {
+	Summary string   `json:"summary"`
+	Steps   []string `json:"steps"`
 }
 
 type BackendManagementRequest struct {
@@ -203,11 +213,13 @@ type BackendUpdateResponse struct {
 }
 
 type BackendInstallRequest struct {
-	ReleaseID      string   `json:"release_id"`
-	FileName       string   `json:"file_name"`
-	SHA256         []string `json:"sha256"`
-	AcceptUnsigned bool     `json:"accept_unsigned"`
-	Activate       bool     `json:"activate"`
+	ReleaseID       string   `json:"release_id"`
+	FileName        string   `json:"file_name"`
+	SHA256          []string `json:"sha256"`
+	LinkURL         string   `json:"link_url"`
+	AcceptUnsigned  bool     `json:"accept_unsigned"`
+	AcceptUnchecked bool     `json:"accept_unchecked"`
+	Activate        bool     `json:"activate"`
 }
 
 type BackendActivateRequest struct {

@@ -30,6 +30,15 @@ func configuredBinaries(cfg config.Config) []configuredBinary {
 	return binaries
 }
 
+func wrapperPathOf(cfg config.Config, backendID string) string {
+	return map[string]string{
+		backendkind.KoboldCPP:     cfg.Kobold.WrapperPath,
+		backendkind.LlamaServer:   cfg.Llama.WrapperPath,
+		backendkind.SDServer:      cfg.SDCPP.WrapperPath,
+		backendkind.WhisperServer: cfg.WhisperCPP.WrapperPath,
+	}[backendID]
+}
+
 func ConfiguredSelections(cfg config.Config) map[string]*backendlaunch.Selection {
 	selections := map[string]*backendlaunch.Selection{}
 	for _, binary := range configuredBinaries(cfg) {

@@ -25,6 +25,7 @@ const (
 	TrustSigned           Trust = "signed"
 	TrustGitHubChecksum   Trust = "github_checksum"
 	TrustOperatorChecksum Trust = "operator_checksum"
+	TrustUnchecked        Trust = "unchecked"
 	TrustUploaded         Trust = "uploaded"
 	TrustExisting         Trust = "existing"
 )
@@ -32,7 +33,7 @@ const (
 var trustLevelsByOrigin = map[Origin][]Trust{
 	OriginOfficial: {TrustSigned, TrustGitHubChecksum},
 	OriginGitHub:   {TrustGitHubChecksum},
-	OriginLink:     {TrustOperatorChecksum},
+	OriginLink:     {TrustOperatorChecksum, TrustUnchecked},
 	OriginUploaded: {TrustUploaded},
 	OriginExisting: {TrustExisting},
 }

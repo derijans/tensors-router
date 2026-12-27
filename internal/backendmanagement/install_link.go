@@ -12,8 +12,22 @@ import (
 
 type LinkInstallRequest struct {
 	BackendID       string
+	ConfirmedURL    string
 	ConfirmedSHA256 string
+	AcceptUnchecked bool
 	Activate        bool
+}
+
+func (request LinkInstallRequest) confirms(source backendinventory.Source) error {
+	namesOtherLink := request.ConfirmedURL != "" && request.ConfirmedURL != source.LinkURL
+	switch {
+	case namesOtherLink || !strings.EqualFold(request.ConfirmedSHA256, source.LinkSHA256):
+		return ErrSourceChanged
+	case source.LinkSHA256 == "" && (request.ConfirmedURL == "" || !request.AcceptUnchecked):
+		return ErrUncheckedNotAccepted
+	default:
+		return nil
+	}
 }
 
 func (manager *Manager) InstallLink(ctx context.Context, request LinkInstallRequest) (*Operation, error) {
@@ -24,8 +38,8 @@ func (manager *Manager) InstallLink(ctx context.Context, request LinkInstallRequ
 	if err != nil {
 		return nil, err
 	}
-	if !strings.EqualFold(request.ConfirmedSHA256, source.LinkSHA256) {
-		return nil, ErrSourceChanged
+	if err := request.confirms(source); err != nil {
+		return nil, err
 	}
 	name, err := linkedFileName(source.LinkURL)
 	if err != nil {
@@ -34,7 +48,7 @@ func (manager *Manager) InstallLink(ctx context.Context, request LinkInstallRequ
 	return manager.Install(InstallRequest{
 		BackendID: request.BackendID,
 		Provenance: backendinventory.Provenance{
-			Build: nameWithoutEnding(name), Origin: backendinventory.OriginLink, Trust: backendinventory.TrustOperatorChecksum, SourceURL: source.LinkURL,
+			Build: nameWithoutEnding(name), Origin: backendinventory.OriginLink, Trust: source.LinkTrust(), SourceURL: source.LinkURL,
 		},
 		Payload:  manager.downloads.payload(backendrelease.Asset{Name: name, URL: source.LinkURL, SHA256: source.LinkSHA256}),
 		Activate: request.Activate,

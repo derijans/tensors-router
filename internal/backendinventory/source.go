@@ -99,10 +99,17 @@ func (source Source) normalizedLink() (Source, error) {
 		return Source{}, err
 	}
 	digest := strings.ToLower(strings.TrimSpace(source.LinkSHA256))
-	if !backendrelease.ValidSHA256(digest) {
-		return Source{}, errors.New("a source link needs the SHA-256 of the file, with 64 hexadecimal characters")
+	if digest != "" && !backendrelease.ValidSHA256(digest) {
+		return Source{}, errors.New("the SHA-256 of a source link must have 64 hexadecimal characters, or be empty")
 	}
 	return Source{BackendID: source.BackendID, Kind: SourceLink, LinkURL: link, LinkSHA256: digest, CheckInterval: DefaultCheckInterval}, nil
+}
+
+func (source Source) LinkTrust() Trust {
+	if source.LinkSHA256 == "" {
+		return TrustUnchecked
+	}
+	return TrustOperatorChecksum
 }
 
 func (source Source) SameOrigin(other Source) bool {

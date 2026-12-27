@@ -16,11 +16,12 @@ type Kind struct {
 	Mode                  string
 	OfficialRepositoryURL string
 	FollowsPrereleases    bool
+	RollingRelease        string
 }
 
 func All() []Kind {
 	return []Kind{
-		{ID: KoboldCPP, DisplayName: "KoboldCpp", ExecutableName: "koboldcpp", Mode: backendmode.Kobold, OfficialRepositoryURL: "https://github.com/LostRuins/koboldcpp"},
+		{ID: KoboldCPP, DisplayName: "KoboldCpp", ExecutableName: "koboldcpp", Mode: backendmode.Kobold, OfficialRepositoryURL: "https://github.com/LostRuins/koboldcpp", RollingRelease: "rolling"},
 		{ID: LlamaServer, DisplayName: "llama.cpp", ExecutableName: "llama-server", Mode: backendmode.LlamaSDCPP, OfficialRepositoryURL: "https://github.com/ggml-org/llama.cpp", FollowsPrereleases: true},
 		{ID: SDServer, DisplayName: "stable-diffusion.cpp", ExecutableName: "sd-server", Mode: backendmode.LlamaSDCPP, OfficialRepositoryURL: "https://github.com/leejet/stable-diffusion.cpp"},
 		{ID: WhisperServer, DisplayName: "whisper.cpp", ExecutableName: "whisper-server", Mode: backendmode.LlamaSDCPP, OfficialRepositoryURL: "https://github.com/ggml-org/whisper.cpp", FollowsPrereleases: true},

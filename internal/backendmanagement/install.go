@@ -43,7 +43,7 @@ func (manager *Manager) Install(request InstallRequest) (*Operation, error) {
 		},
 		run: func(ctx context.Context, operation *Operation) error {
 			installed, err := manager.install(ctx, operation, installation, request.payloads())
-			if err != nil || !request.Activate {
+			if err != nil || !request.Activate || manager.isSelected(installed) {
 				return err
 			}
 			return manager.activate(ctx, operation, installed)
@@ -51,8 +51,8 @@ func (manager *Manager) Install(request InstallRequest) (*Operation, error) {
 	})
 }
 
-func (manager *Manager) install(ctx context.Context, operation *Operation, installation backendinventory.Installation, payloads []Payload) (backendinventory.Installation, error) {
-	err := manager.recordEvent(ctx, subjectOf(installation, backendinventory.ActionInstall), func(event recordedEvent) error {
+func (manager *Manager) install(ctx context.Context, operation *Operation, wanted backendinventory.Installation, payloads []Payload) (installed backendinventory.Installation, err error) {
+	err = manager.recordEvent(ctx, subjectOf(wanted, backendinventory.ActionInstall), func(event recordedEvent) error {
 		folders, err := manager.directory.Create()
 		if err != nil {
 			return err
@@ -63,25 +63,47 @@ func (manager *Manager) install(ctx context.Context, operation *Operation, insta
 			return err
 		}
 		defer manager.discardStaging(operation, staging)
-		if err := manager.fillStaging(ctx, operation, staging, payloads, &installation); err != nil {
-			return err
-		}
-		operation.enter(StepFinishing)
-		installation.Folder = backendinventory.InstallationFolder(installation.BackendID, installation.Provenance, installation.ID)
-		if err := staging.MoveInto(ctx, installation.Folder); err != nil {
-			return err
-		}
-		operation.enter(StepRecording)
-		err = manager.inventory.Change(ctx, func(records backendinventory.Records) error {
-			return errors.Join(records.AddInstallation(ctx, installation), event.succeed(ctx, records))
-		})
+		operation.enter(StepReceiving)
+		received, err := manager.receiveAll(ctx, operation, staging, payloads)
 		if err != nil {
-			return errors.Join(err, folders.RemoveUnfinishedInstallation(installation.BackendID, installation.ID))
+			return err
 		}
-		installation.FileState = backendinventory.FilesReady
-		return nil
+		operation.recordReceived(received)
+		same, exists, err := manager.installedWithSameFile(ctx, wanted, received)
+		if err != nil {
+			return err
+		}
+		if exists {
+			installed, err = manager.keepInstalled(ctx, operation, same, wanted, received, event)
+			return err
+		}
+		installed, err = manager.addInstallation(ctx, operation, folders, staging, received, wanted, event)
+		return err
 	})
-	return installation, err
+	return installed, err
+}
+
+func (manager *Manager) addInstallation(ctx context.Context, operation *Operation, folders *backendinventory.Folders, staging *backendinventory.Staging, received []backendinventory.Payload, installation backendinventory.Installation, event recordedEvent) (backendinventory.Installation, error) {
+	if installation.Origin == backendinventory.OriginLink {
+		installation.Version = linkedVersion(received[programPayload])
+	}
+	if err := manager.fillStaging(ctx, operation, staging, received, &installation); err != nil {
+		return backendinventory.Installation{}, err
+	}
+	operation.enter(StepFinishing)
+	installation.Folder = backendinventory.InstallationFolder(installation.BackendID, installation.Provenance, installation.ID)
+	if err := staging.MoveInto(ctx, installation.Folder); err != nil {
+		return backendinventory.Installation{}, err
+	}
+	operation.enter(StepRecording)
+	err := manager.inventory.Change(ctx, func(records backendinventory.Records) error {
+		return errors.Join(records.AddInstallation(ctx, installation), event.succeed(ctx, records))
+	})
+	if err != nil {
+		return backendinventory.Installation{}, errors.Join(err, folders.RemoveUnfinishedInstallation(installation.BackendID, installation.ID))
+	}
+	installation.FileState = backendinventory.FilesReady
+	return installation, nil
 }
 
 func (manager *Manager) discardStaging(operation *Operation, staging *backendinventory.Staging) {
@@ -89,13 +111,7 @@ func (manager *Manager) discardStaging(operation *Operation, staging *backendinv
 	manager.logCleanUp("staging", staging.Discard())
 }
 
-func (manager *Manager) fillStaging(ctx context.Context, operation *Operation, staging *backendinventory.Staging, payloads []Payload, installation *backendinventory.Installation) error {
-	operation.enter(StepReceiving)
-	received, err := manager.receiveAll(ctx, operation, staging, payloads)
-	if err != nil {
-		return err
-	}
-	operation.recordReceived(received)
+func (manager *Manager) fillStaging(ctx context.Context, operation *Operation, staging *backendinventory.Staging, received []backendinventory.Payload, installation *backendinventory.Installation) error {
 	kind, _ := backendkind.Lookup(installation.BackendID)
 	operation.enter(StepUnpacking)
 	executable, err := manager.unpackAll(ctx, staging, received, kind)

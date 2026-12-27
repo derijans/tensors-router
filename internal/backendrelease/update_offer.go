@@ -40,7 +40,7 @@ func offerOf(backendID string, node Node, release Release) UpdateOffer {
 		return offer
 	}
 	files := payloadsOf(*recommendation.Build, release.Assets)
-	if problem := installationProblem(*recommendation.Build, files); problem != "" {
+	if problem := installationProblem(files); problem != "" {
 		offer.Reason = problem
 		return offer
 	}

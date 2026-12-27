@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -16,12 +17,6 @@ const (
 	FilesDeleting FileState = "deleting"
 	FilesDeleted  FileState = "files_deleted"
 )
-
-type Payload struct {
-	Name      string `json:"name"`
-	SHA256    string `json:"sha256"`
-	SizeBytes int64  `json:"size_bytes"`
-}
 
 type Installation struct {
 	ID        string
@@ -39,6 +34,24 @@ type Installation struct {
 
 func (installation Installation) Managed() bool {
 	return installation.Origin != OriginExisting
+}
+
+func (installation Installation) Name() string {
+	switch {
+	case installation.Version != "":
+		return installation.Version
+	case installation.Build != "":
+		return installation.Build
+	default:
+		return installation.ID
+	}
+}
+
+func (installation Installation) CameFromSameProgramAs(files []Payload) bool {
+	if len(installation.Payloads) == 0 || len(files) == 0 {
+		return false
+	}
+	return files[0].SHA256 != "" && strings.EqualFold(installation.Payloads[0].SHA256, files[0].SHA256)
 }
 
 func (installation Installation) HasFiles() bool {

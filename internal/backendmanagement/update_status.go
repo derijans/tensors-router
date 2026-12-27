@@ -15,6 +15,7 @@ const (
 	UpdateNoBuild        UpdateState = "no_build"
 	UpdateNeedsChoice    UpdateState = "needs_choice"
 	UpdateNotInstalled   UpdateState = "not_installed"
+	UpdateNotInUse       UpdateState = "installed_not_in_use"
 	UpdateUnknownVersion UpdateState = "unknown_version"
 	UpdateUpToDate       UpdateState = "up_to_date"
 	UpdateAvailable      UpdateState = "available"
@@ -30,7 +31,7 @@ func (manager *Manager) UpdateStatus(ctx context.Context, backendID string) (Upd
 	if err != nil {
 		return UpdateStatus{}, err
 	}
-	if source.Kind != backendinventory.SourceOfficial {
+	if source.Kind == backendinventory.SourceGitHub {
 		return UpdateStatus{State: UpdateNotOffered}, nil
 	}
 	check, err := manager.inventory.Read().UpdateCheck(ctx, backendID)
@@ -40,6 +41,10 @@ func (manager *Manager) UpdateStatus(ctx context.Context, backendID string) (Upd
 	active, installed, err := manager.activeInstallation(ctx, backendID)
 	if err != nil {
 		return UpdateStatus{}, err
+	}
+	if source.Kind == backendinventory.SourceLink {
+		history, err := manager.inventory.Read().Installations(ctx)
+		return UpdateStatus{State: linkState(check, source, active, installationsOf(backendID, history)), Check: check}, err
 	}
 	return UpdateStatus{State: updateState(check, active, installed), Check: check}, nil
 }
@@ -63,6 +68,10 @@ func updateState(check backendinventory.UpdateCheck, active backendinventory.Ins
 		return UpdateCheckFailed
 	case found == nil || len(found.Files) == 0 && !found.NeedsChoice:
 		return UpdateNoBuild
+	case installed && active.CameFromSameProgramAs(found.Files):
+		return UpdateUpToDate
+	case installed && active.ReleaseID == found.ReleaseID && found.Rolling:
+		return UpdateAvailable
 	case installed && active.ReleaseID == found.ReleaseID:
 		return UpdateUpToDate
 	case installed && (active.ReleaseID == "" || active.ReleasePublishedAt.IsZero()):

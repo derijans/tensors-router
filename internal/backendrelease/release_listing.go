@@ -7,6 +7,11 @@ import (
 	"strings"
 )
 
+type ReleaseChoices struct {
+	Releases []ReleaseChoice
+	Rolling  []ReleaseChoice
+}
+
 type ReleaseChoice struct {
 	Release Release
 	Builds  []BuildChoice
@@ -19,6 +24,8 @@ type BuildChoice struct {
 	Recommended bool
 	Signed      bool
 	Problem     string
+	Missing     *MissingRuntime
+	fallback    bool
 }
 
 type buildFilter struct {
@@ -70,7 +77,9 @@ func (filter buildFilter) buildsIn(release Release) []BuildChoice {
 	for _, build := range catalog.Builds {
 		if build.OS == filter.node.OS && build.Architecture == filter.node.Architecture && filter.matches(build.AssetName) {
 			recommended := recommendation.Build != nil && recommendation.Build.AssetName == build.AssetName
-			builds = append(builds, choiceOf(build, release.Assets, true, recommended))
+			choice := choiceOf(build, release.Assets, true)
+			choice.Recommended, choice.fallback = recommended, recommended && recommendation.Fallback
+			builds = append(builds, choice)
 		}
 	}
 	if !filter.acceptsOther {
@@ -78,7 +87,7 @@ func (filter buildFilter) buildsIn(release Release) []BuildChoice {
 	}
 	for _, name := range catalog.Unrecognized {
 		if canBeInstalled(name) && filter.matches(name) {
-			builds = append(builds, choiceOf(Build{AssetName: name}, release.Assets, false, false))
+			builds = append(builds, choiceOf(Build{AssetName: name}, release.Assets, false))
 		}
 	}
 	return builds
@@ -97,18 +106,18 @@ func canBeInstalled(assetName string) bool {
 	return isReleaseArchive(lowerName) || isBareProgram(lowerName)
 }
 
-func choiceOf(build Build, assets []Asset, recognized bool, recommended bool) BuildChoice {
+func choiceOf(build Build, assets []Asset, recognized bool) BuildChoice {
 	files := payloadsOf(build, assets)
-	return BuildChoice{Build: build, Files: files, Recognized: recognized, Recommended: recommended, Problem: installationProblem(build, files)}
+	return BuildChoice{Build: build, Files: files, Recognized: recognized, Problem: installationProblem(files), Missing: build.missingRuntime()}
 }
 
-func installationProblem(build Build, files []Asset) string {
-	if build.CompanionMissing {
-		return "the CUDA runtime archive that this build needs is missing from the release"
-	}
+func installationProblem(files []Asset) string {
 	for _, file := range files {
-		if !ValidSHA256(file.SHA256) || file.Size <= 0 {
-			return fmt.Sprintf("no SHA-256 is published for %s, so it cannot be checked", file.Name)
+		if file.Size <= 0 {
+			return fmt.Sprintf("GitHub names no size for %s, so its upload is probably not finished; check again later", file.Name)
+		}
+		if !ValidSHA256(file.SHA256) {
+			return fmt.Sprintf("no SHA-256 is published for %s, so it cannot be checked; to install it anyway, change the source to a direct link to this file, or download and upload it", file.Name)
 		}
 	}
 	return ""

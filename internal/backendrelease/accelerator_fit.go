@@ -32,7 +32,7 @@ func fitAccelerator(candidates []Build, node Node) acceleratorFit {
 func fitCUDA(builds []Build, driverVersion string) acceleratorFit {
 	complete := slices.DeleteFunc(slices.Clone(builds), func(build Build) bool { return build.CompanionMissing })
 	if len(complete) == 0 {
-		return acceleratorFit{reason: "the CUDA runtime archive that the CUDA build needs is missing from this release"}
+		return acceleratorFit{reason: "the archive with the CUDA libraries is missing from this release, so its CUDA build needs extra steps"}
 	}
 	driver, known := parseRuntimeVersion(driverVersion)
 	if !known {

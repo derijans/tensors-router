@@ -13,6 +13,9 @@ func main() {
 	case exists(directory, "missing-library"):
 		fmt.Fprintln(os.Stderr, "llama-server: error while loading shared libraries: libggml.so: cannot open shared object file")
 		os.Exit(127)
+	case exists(directory, "missing-cuda"):
+		fmt.Fprintln(os.Stderr, "llama-server: error while loading shared libraries: libcublas.so.12: cannot open shared object file")
+		os.Exit(127)
 	case exists(directory, "hangs"):
 		fmt.Println("waiting forever")
 		time.Sleep(time.Hour)

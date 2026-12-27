@@ -39,6 +39,7 @@ func backendView(overview backendmanagement.BackendOverview) siteapi.BackendRunt
 		DisplayName:            overview.Kind.DisplayName,
 		OfficialRepository:     overview.Kind.OfficialRepositoryURL,
 		BinaryPath:             overview.Selected.BinaryPath,
+		WrapperPath:            overview.WrapperPath,
 		ActiveInstallationID:   overview.Active.InstallationID,
 		PreviousInstallationID: overview.Active.PreviousInstallationID,
 		Running:                runningView(overview.Running, overview.Selected),

@@ -129,11 +129,19 @@ func TestSourcesAreCheckedAndShown(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	admin.call(http.MethodPost, "/llama-server/source", `{"kind":"link","link_url":"https://user:password@example.com/llama.zip","link_sha256":"`+digest+`"}`).expect(t, http.StatusBadRequest, "invalid_request_error")
 	stored := decodeAnswer[siteapi.BackendSourceResponse](t, admin.call(http.MethodPost, "/llama-server/source", `{"kind":"link","link_url":"https://example.com/llama.zip","link_sha256":"`+digest+`"}`), http.StatusOK)
-	if shown := admin.llama(); shown.Source.LinkSHA256 != digest || shown.Source.LinkURL != stored.Source.LinkURL || shown.Update.State != "not_offered" {
+	if shown := admin.llama(); shown.Source.LinkSHA256 != digest || shown.Source.LinkURL != stored.Source.LinkURL || shown.Update.State != "not_checked" {
 		t.Fatalf("source = %+v, update = %+v", shown.Source, shown.Update)
 	}
 	admin.call(http.MethodPost, "/llama-server/install", `{"activate":true}`).expect(t, http.StatusConflict, "backend_source_changed")
 	admin.call(http.MethodPost, "/llama-server/install", `{"release_id":"1","file_name":"llama.zip","sha256":["`+digest+`"]}`).expect(t, http.StatusConflict, "backend_source_changed")
-	admin.call(http.MethodPost, "/llama-server/check", "").expect(t, http.StatusBadRequest, "invalid_request_error")
 	admin.call(http.MethodGet, "/llama-server/releases", "").expect(t, http.StatusBadRequest, "invalid_request_error")
+
+	admin.call(http.MethodPost, "/llama-server/source", `{"kind":"link","link_url":"https://127.0.0.1/llama.zip"}`).expect(t, http.StatusOK, "")
+	admin.call(http.MethodPost, "/llama-server/install", `{"link_url":"https://127.0.0.1/llama.zip"}`).expect(t, http.StatusConflict, "unchecked_file_not_confirmed")
+	admin.call(http.MethodPost, "/llama-server/install", `{"link_url":"https://example.com/other.zip","accept_unchecked":true}`).expect(t, http.StatusConflict, "backend_source_changed")
+	admin.call(http.MethodPost, "/llama-server/check", "").expect(t, http.StatusBadGateway, "backend_source_unavailable")
+	decodeAnswer[siteapi.BackendOperationResponse](t, admin.call(http.MethodPost, "/llama-server/install", `{"link_url":"https://127.0.0.1/llama.zip","accept_unchecked":true}`), http.StatusAccepted)
+	if refused := admin.finishedOperation(); refused.State != "failed" || !strings.Contains(refused.Error, "must not reach loopback") {
+		t.Fatalf("a link without a SHA-256 passed the network guard: %+v", refused)
+	}
 }

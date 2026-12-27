@@ -25,5 +25,5 @@ func parseSDAsset(assetName string) (parsedAsset, bool) {
 	if !reader.finished() || build.OS == "" || build.Architecture == "" {
 		return parsedAsset{}, false
 	}
-	return parsedAsset{build: build, isCompanion: isCompanion, needsCompanion: build.Accelerator == hardware.GPUBackendCUDA}, true
+	return parsedAsset{build: build, isCompanion: isCompanion, needsCompanion: build.Accelerator == hardware.GPUBackendCUDA && build.OS == "windows"}, true
 }

@@ -13,6 +13,7 @@ import (
 type PublishedReleases interface {
 	Releases(ctx context.Context, repositoryURL string) ([]Release, error)
 	Release(ctx context.Context, repositoryURL string, releaseID string) (Release, error)
+	TaggedRelease(ctx context.Context, repositoryURL string, tag string) (Release, error)
 }
 
 type ManifestReader interface {
@@ -25,11 +26,24 @@ type OfficialSource struct {
 	GitHub PublishedReleases
 }
 
-func (source OfficialSource) Newest(ctx context.Context, node Node) (UpdateOffer, error) {
+func (source OfficialSource) Newest(ctx context.Context, node Node, rollingFileInUse string) (UpdateOffer, error) {
 	signed, err := source.signedReleases(ctx, node)
 	if err != nil {
 		return UpdateOffer{}, err
 	}
+	if rollingFileInUse != "" {
+		if offer, offered, err := source.updateOfRollingBuild(ctx, node, rollingFileInUse); offered || err != nil {
+			return offer, err
+		}
+	}
+	offer, err := source.newestRegularRelease(ctx, node, signed)
+	if err != nil || offer.SuitsNode {
+		return offer, err
+	}
+	return source.rollingOfferInsteadOf(ctx, offer, node)
+}
+
+func (source OfficialSource) newestRegularRelease(ctx context.Context, node Node, signed signedReleases) (UpdateOffer, error) {
 	if offer := newestOffer(source.Kind.ID, node, signed); offer.SuitsNode {
 		offer.Signed = true
 		return offer, nil
@@ -43,14 +57,14 @@ func (source OfficialSource) Newest(ctx context.Context, node Node) (UpdateOffer
 	return offer, err
 }
 
-func (source OfficialSource) Choices(ctx context.Context, node Node) ([]ReleaseChoice, error) {
+func (source OfficialSource) Choices(ctx context.Context, node Node) (ReleaseChoices, error) {
 	signed, err := source.signedReleases(ctx, node)
 	if err != nil {
-		return nil, err
+		return ReleaseChoices{}, err
 	}
 	published, err := source.GitHub.Releases(ctx, source.Kind.OfficialRepositoryURL)
 	if err != nil {
-		return nil, err
+		return ReleaseChoices{}, err
 	}
 	releases := withFiles(published, source.Kind.FollowsPrereleases)
 	for _, release := range signed {
@@ -58,7 +72,8 @@ func (source OfficialSource) Choices(ctx context.Context, node Node) ([]ReleaseC
 			releases = append(releases, release)
 		}
 	}
-	choices := officialBuilds(source.Kind.ID, node).choices(newestFirst(releases))
+	releases = newestFirst(releases)
+	choices := officialBuilds(source.Kind.ID, node).choices(releases)
 	for _, choice := range choices {
 		for index := range choice.Builds {
 			build := &choice.Builds[index]
@@ -67,7 +82,12 @@ func (source OfficialSource) Choices(ctx context.Context, node Node) ([]ReleaseC
 			}
 		}
 	}
-	return choices, nil
+	rolling, err := source.rollingChoices(ctx, node, releases)
+	if err != nil {
+		return ReleaseChoices{}, err
+	}
+	preferRollingBuild(choices, rolling)
+	return ReleaseChoices{Releases: choices, Rolling: rolling}, nil
 }
 
 type signedReleases []Release
@@ -104,7 +124,7 @@ func (signed signedReleases) vouchFor(releaseID string, files []Asset) (bool, er
 			continue
 		}
 		if !strings.EqualFold(release.Assets[index].SHA256, file.SHA256) || release.Assets[index].Size != file.Size {
-			return false, fmt.Errorf("%s of release %s differs from the file that the signed feed names, so it is not used", file.Name, release.Tag)
+			return false, fmt.Errorf("%s of release %s differs from the file that the signed feed names, so it is not used; this can happen for some hours after the project replaced the file: check again later, or download the file, check it yourself and upload it", file.Name, release.Tag)
 		}
 	}
 	return vouched, nil

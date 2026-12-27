@@ -14,8 +14,19 @@ import (
 )
 
 type publishedList struct {
-	releases []Release
-	requests int
+	releases       []Release
+	tagged         map[string]Release
+	requests       int
+	taggedRequests int
+}
+
+func (published *publishedList) TaggedRelease(_ context.Context, _ string, tag string) (Release, error) {
+	published.taggedRequests++
+	release, exists := published.tagged[tag]
+	if !exists {
+		return Release{}, ErrReleaseGone
+	}
+	return release, nil
 }
 
 func (published *publishedList) Releases(context.Context, string) ([]Release, error) {
@@ -109,7 +120,7 @@ func TestTheFeedIsAskedFirstAndGitHubOnlyForBuildsItDoesNotHave(t *testing.T) {
 				feed = fixedManifest{err: ErrPlatformNotInFeed}
 			}
 			github := &publishedList{releases: []Release{published}}
-			offer, err := OfficialSource{Kind: kind, Feed: feed, GitHub: github}.Newest(t.Context(), test.node)
+			offer, err := OfficialSource{Kind: kind, Feed: feed, GitHub: github}.Newest(t.Context(), test.node, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,12 +146,12 @@ func TestAFeedThatCannotBeTrustedNeverLeadsToGitHub(t *testing.T) {
 			feed.Publish(t, feedtest.Publication{Version: 5, Manifests: trusted})
 			github := &publishedList{releases: []Release{releaseOn(5, checkedAsset(llamaCPU))}}
 			source := OfficialSource{Kind: kind, Feed: readerOf(t, feed, feed.Serve(t)), GitHub: github}
-			if _, err := source.Newest(t.Context(), feedNode); err != nil {
+			if _, err := source.Newest(t.Context(), feedNode, ""); err != nil {
 				t.Fatal(err)
 			}
 			broken(feed)
 			confirmed := ConfirmedBuild{ReleaseID: "105", FileName: llamaCPU, SHA256: []string{strings.Repeat("a", 64)}, AcceptUnsigned: true}
-			_, checkErr := source.Newest(t.Context(), feedNode)
+			_, checkErr := source.Newest(t.Context(), feedNode, "")
 			_, listErr := source.Choices(t.Context(), feedNode)
 			_, installErr := source.Select(t.Context(), feedNode, confirmed)
 			if checkErr == nil || listErr == nil || installErr == nil {
@@ -181,7 +192,7 @@ func TestTheNewestUsableReleaseIsOffered(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			source := OfficialSource{Kind: kindOf(t, backendkind.LlamaServer), Feed: fixedManifest{err: ErrPlatformNotInFeed}, GitHub: &publishedList{releases: test.releases}}
-			offer, err := source.Newest(t.Context(), test.node)
+			offer, err := source.Newest(t.Context(), test.node, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -197,7 +208,7 @@ func TestStableOnlyProjectsDoNotOfferPrereleases(t *testing.T) {
 	stable := releaseOn(5, checkedAsset(build))
 	stable.Prerelease = false
 	source := OfficialSource{Kind: kindOf(t, backendkind.KoboldCPP), Feed: fixedManifest{err: ErrPlatformNotInFeed}, GitHub: &publishedList{releases: []Release{releaseOn(6, checkedAsset(build)), stable}}}
-	offer, err := source.Newest(t.Context(), cpuNode("windows", "amd64"))
+	offer, err := source.Newest(t.Context(), cpuNode("windows", "amd64"), "")
 	if err != nil || offer.Release.ID != stable.ID {
 		t.Fatalf("offered %q (%v), want the stable release", offer.Release.ID, err)
 	}
@@ -257,7 +268,7 @@ func TestAnInstallTakesExactlyWhatWasConfirmed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, build := range choices[0].Builds {
+	for _, build := range choices.Releases[0].Builds {
 		if contradicted := build.Build.AssetName == llamaCPU; (build.Problem != "") != contradicted || build.Signed {
 			t.Errorf("%s: signed %t, problem %q", build.Build.AssetName, build.Signed, build.Problem)
 		}
@@ -274,10 +285,10 @@ func TestChoicesShowTheBuildsOfThisNode(t *testing.T) {
 	signed := releaseOn(5, checkedAsset("llama-b13656-bin-win-cpu-x64.zip"))
 	source := OfficialSource{Kind: kind, Feed: fixedManifest{content: signedCopyOf(t, kind, signed)}, GitHub: &publishedList{releases: []Release{releaseOn(5, assets...)}}}
 	choices, err := source.Choices(t.Context(), cudaNode("windows", "amd64", "13.1"))
-	if err != nil || len(choices) != 1 {
+	if err != nil || len(choices.Releases) != 1 {
 		t.Fatalf("choices = %+v (%v)", choices, err)
 	}
-	for _, choice := range choices[0].Builds {
+	for _, choice := range choices.Releases[0].Builds {
 		name := choice.Build.AssetName
 		if choice.Build.OS != "windows" || choice.Build.Architecture != "amd64" || choice.Problem != "" {
 			t.Errorf("%s is offered: %+v", name, choice)
@@ -289,8 +300,8 @@ func TestChoicesShowTheBuildsOfThisNode(t *testing.T) {
 			t.Errorf("%s signed = %t", name, choice.Signed)
 		}
 	}
-	if len(choices[0].Builds) != 7 {
-		t.Errorf("%d builds are offered", len(choices[0].Builds))
+	if len(choices.Releases[0].Builds) != 7 {
+		t.Errorf("%d builds are offered", len(choices.Releases[0].Builds))
 	}
 }
 

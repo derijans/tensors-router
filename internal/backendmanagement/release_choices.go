@@ -8,10 +8,10 @@ import (
 	"tensors-router/internal/backendrelease"
 )
 
-func (manager *Manager) Releases(ctx context.Context, backendID string) (choices []backendrelease.ReleaseChoice, err error) {
+func (manager *Manager) Releases(ctx context.Context, backendID string) (choices backendrelease.ReleaseChoices, err error) {
 	kind, known := backendkind.Lookup(backendID)
 	if !known {
-		return nil, invalidRequest("unknown backend %q", backendID)
+		return backendrelease.ReleaseChoices{}, invalidRequest("unknown backend %q", backendID)
 	}
 	err = manager.withReleaseSources(ctx, func(ctx context.Context) error {
 		source, err := manager.Source(ctx, backendID)
@@ -24,7 +24,7 @@ func (manager *Manager) Releases(ctx context.Context, backendID string) (choices
 	return choices, err
 }
 
-func (manager *Manager) choicesOf(ctx context.Context, kind backendkind.Kind, source backendinventory.Source) ([]backendrelease.ReleaseChoice, error) {
+func (manager *Manager) choicesOf(ctx context.Context, kind backendkind.Kind, source backendinventory.Source) (backendrelease.ReleaseChoices, error) {
 	node := manager.releases.node(ctx)
 	switch source.Kind {
 	case backendinventory.SourceOfficial:
@@ -32,11 +32,11 @@ func (manager *Manager) choicesOf(ctx context.Context, kind backendkind.Kind, so
 	case backendinventory.SourceGitHub:
 		published, err := manager.releases.published.Releases(ctx, source.RepositoryURL)
 		if err != nil {
-			return nil, err
+			return backendrelease.ReleaseChoices{}, err
 		}
-		return backendrelease.ChoicesOfRepository(kind.ID, node, source.AssetPattern, source.IncludePrereleases, published), nil
+		return backendrelease.ReleaseChoices{Releases: backendrelease.ChoicesOfRepository(kind.ID, node, source.AssetPattern, source.IncludePrereleases, published)}, nil
 	default:
-		return nil, errSourceWithoutReleases()
+		return backendrelease.ReleaseChoices{}, errSourceWithoutReleases()
 	}
 }
 

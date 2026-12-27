@@ -89,6 +89,10 @@ func (primary parsedAsset) withCompanions(companions []parsedAsset) Build {
 	return build
 }
 
+func (build Build) isSameVariantAs(other Build) bool {
+	return build.sharesRuntimeWith(other) && build.Variant == other.Variant
+}
+
 func (build Build) sharesRuntimeWith(other Build) bool {
 	return build.OS == other.OS && build.Architecture == other.Architecture && build.Accelerator == other.Accelerator && build.RuntimeVersion == other.RuntimeVersion
 }

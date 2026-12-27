@@ -43,3 +43,23 @@ func (repository GitHubRepository) URL() string {
 func (repository GitHubRepository) IsOfficialFor(kind backendkind.Kind) bool {
 	return strings.EqualFold(repository.URL(), kind.OfficialRepositoryURL)
 }
+
+type GitHubReleaseFile struct {
+	Repository GitHubRepository
+	Tag        string
+	FileName   string
+}
+
+func ParseGitHubReleaseFile(link string) (GitHubReleaseFile, bool) {
+	parsed, err := url.Parse(link)
+	if err != nil {
+		return GitHubReleaseFile{}, false
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) != 6 || parts[2] != "releases" || parts[3] != "download" {
+		return GitHubReleaseFile{}, false
+	}
+	parsed.Path, parsed.RawPath = strings.Join(parts[:2], "/"), ""
+	repository, err := ParseGitHubRepository(parsed.String())
+	return GitHubReleaseFile{Repository: repository, Tag: parts[4], FileName: parts[5]}, err == nil
+}

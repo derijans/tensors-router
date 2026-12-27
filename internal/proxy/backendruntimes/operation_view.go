@@ -11,7 +11,7 @@ func operationView(progress backendmanagement.Progress) siteapi.BackendOperation
 		ID: progress.OperationID, BackendID: progress.BackendID, InstallationID: progress.InstallationID,
 		Action: string(progress.Action), State: string(progress.Result()), Step: string(progress.Step),
 		ReceivedBytes: progress.ReceivedBytes, ExpectedBytes: progress.ExpectedBytes, Files: filesView(progress.ReceivedFiles),
-		Cancellable: progress.Cancellable, StartedAt: knownTime(progress.StartedAt), FinishedAt: knownTime(progress.FinishedAt),
+		Cancellable: progress.Cancellable, Note: progress.Note, StartedAt: knownTime(progress.StartedAt), FinishedAt: knownTime(progress.FinishedAt),
 	}
 	if progress.Err != nil {
 		view.Error = progress.Err.Error()

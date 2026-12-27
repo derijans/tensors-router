@@ -48,7 +48,8 @@ func (component *Component) installLink(r *http.Request, target target, request 
 		confirmed = request.SHA256[0]
 	}
 	return component.management.InstallLink(r.Context(), backendmanagement.LinkInstallRequest{
-		BackendID: target.backendID, ConfirmedSHA256: confirmed, Activate: request.Activate,
+		BackendID: target.backendID, ConfirmedURL: request.LinkURL, ConfirmedSHA256: confirmed,
+		AcceptUnchecked: request.AcceptUnchecked, Activate: request.Activate,
 	})
 }
 

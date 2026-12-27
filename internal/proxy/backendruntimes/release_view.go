@@ -25,16 +25,20 @@ func updateView(status backendmanagement.UpdateStatus) siteapi.BackendUpdate {
 	if found := status.Check.Found; found != nil {
 		view.Found = &siteapi.FoundBackendRelease{
 			ReleaseID: found.ReleaseID, Version: found.Version, PublishedAt: knownTime(found.PublishedAt), Build: found.Build,
-			Files: filesView(found.Files), Trust: string(found.Trust), Fallback: found.Fallback, NeedsChoice: found.NeedsChoice, Reason: found.Reason,
+			Files: filesView(found.Files), Trust: string(found.Trust), Fallback: found.Fallback, Rolling: found.Rolling, NeedsChoice: found.NeedsChoice, Reason: found.Reason,
 		}
 	}
 	return view
 }
 
-func releasesView(choices []backendrelease.ReleaseChoice) siteapi.BackendReleasesResponse {
-	view := siteapi.BackendReleasesResponse{Releases: make([]siteapi.BackendReleaseChoice, len(choices))}
+func releasesView(choices backendrelease.ReleaseChoices) siteapi.BackendReleasesResponse {
+	return siteapi.BackendReleasesResponse{Releases: releaseChoicesView(choices.Releases), Rolling: releaseChoicesView(choices.Rolling)}
+}
+
+func releaseChoicesView(choices []backendrelease.ReleaseChoice) []siteapi.BackendReleaseChoice {
+	view := make([]siteapi.BackendReleaseChoice, len(choices))
 	for index, choice := range choices {
-		view.Releases[index] = siteapi.BackendReleaseChoice{
+		view[index] = siteapi.BackendReleaseChoice{
 			ReleaseID: choice.Release.ID, Version: choice.Release.Tag, PublishedAt: knownTime(choice.Release.PublishedAt),
 			Prerelease: choice.Release.Prerelease, Builds: buildsView(choice.Builds),
 		}
@@ -48,9 +52,17 @@ func buildsView(builds []backendrelease.BuildChoice) []siteapi.BackendBuildChoic
 		view[index] = siteapi.BackendBuildChoice{
 			FileName: build.Build.AssetName, Label: build.Build.Label(), Files: assetsView(build.Files),
 			Recognized: build.Recognized, Recommended: build.Recommended, Signed: build.Signed, Problem: build.Problem,
+			MissingRuntime: missingRuntimeView(build.Missing),
 		}
 	}
 	return view
+}
+
+func missingRuntimeView(missing *backendrelease.MissingRuntime) *siteapi.BackendMissingRuntime {
+	if missing == nil {
+		return nil
+	}
+	return &siteapi.BackendMissingRuntime{Summary: missing.Summary, Steps: missing.Steps}
 }
 
 func assetsView(assets []backendrelease.Asset) []siteapi.BackendFile {
