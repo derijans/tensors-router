@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { activityMarkup } from "../features/backend-runtimes/activity-view";
 import { type BackendCardModel, backendCardMarkup } from "../features/backend-runtimes/backend-card-view";
 import { installationDetailsMarkup } from "../features/backend-runtimes/installation-history-view";
+import { linkInstallMarkup } from "../features/backend-runtimes/link-install-view";
+import { missingRuntimeMarkup } from "../features/backend-runtimes/missing-runtime-view";
+import { shownBuildOf } from "../features/backend-runtimes/release-choice-data";
 import { releaseChoiceMarkup } from "../features/backend-runtimes/release-choice-view";
 import { SafeHTML } from "../lib/safe-html";
 import { backend, digest, installation, management, operation } from "./backend-runtimes-fixtures";
@@ -21,11 +24,12 @@ describe("backend card", () => {
     const stored = installation({version: hostile, build: hostile, source_url: hostile, files: [{name: hostile, sha256: digest, size_bytes: 1}]});
     const shown = backend({
       display_name: hostile,
+      wrapper_path: hostile,
       installations: [stored],
       active_installation_id: stored.id,
       unavailable: hostile,
       source: {kind: "github", repository_url: hostile, asset_pattern: hostile, include_prereleases: false, check_interval_hours: 24},
-      operation: operation({state: "succeeded", files: stored.files, error: hostile})
+      operation: operation({state: "succeeded", files: stored.files, error: hostile, note: hostile})
     });
     const release = {release_id: hostile, version: hostile, prerelease: false, builds: [{file_name: hostile, label: hostile, files: stored.files, recognized: true, recommended: true, signed: false}]};
     const markup = [
@@ -33,10 +37,27 @@ describe("backend card", () => {
       card({backend: shown}),
       SafeHTML.render(installationDetailsMarkup(hostile, stored)),
       SafeHTML.render(activityMarkup(shown, [{id: 1, installation_id: stored.id, action: hostile, result: "failed", detail: hostile}], false)),
-      SafeHTML.render(releaseChoiceMarkup({backendName: hostile, nodeName: hostile, versionInUse: hostile}, [release], {releaseID: hostile, fileName: hostile, activate: true}, hostile))
+      SafeHTML.render(releaseChoiceMarkup({backendName: hostile, nodeName: hostile, versionInUse: hostile}, {releases: [release], rolling: [release]}, {releaseID: hostile, buildKey: `${hostile}/${hostile}`, activate: true}, hostile)),
+      SafeHTML.render(missingRuntimeMarkup({backendName: hostile, nodeName: hostile, versionInUse: hostile}, shownBuildOf({key: "", release, build: release.builds[0]!, rolling: true}), {summary: hostile, steps: [hostile, `https://example.com/${hostile}`]})),
+      SafeHTML.render(linkInstallMarkup({backendName: hostile, nodeName: hostile, versionInUse: hostile}, {kind: "link", link_url: hostile, include_prereleases: false, check_interval_hours: 24}))
     ].join("");
     expect(markup).toContain("&lt;img");
     expect(markup).not.toContain("<img");
+  });
+
+  it("shows a wrapper whatever decides about the settings", () => {
+    for (const enabled of [true, false]) {
+      expect(card({management: management({enabled}), backend: backend({wrapper_path: "/opt/llama-wrapper.sh"})})).toContain("/opt/llama-wrapper.sh");
+    }
+    expect(card()).not.toContain("Wrapper");
+  });
+
+  it("calls a file without a checksum not checked, and says when nothing was added", () => {
+    const stored = installation({origin: "link", trust: "unchecked"});
+    const markup = card({backend: backend({installations: [stored], active_installation_id: stored.id, operation: operation({state: "succeeded", note: "nothing was added"})})});
+    expect(markup).toContain("Not checked");
+    expect(markup).not.toContain("Checksum from an admin");
+    expect(markup).toContain("nothing was added");
   });
 
   it("keeps cancelling possible while everything else waits for the running action", () => {

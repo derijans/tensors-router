@@ -222,6 +222,15 @@
   background: var(--surface-sunken);
 }
 
+.backend-steps {
+  display: grid;
+  gap: var(--gap-sm);
+  margin: 0;
+  padding-left: 20px;
+  list-style: decimal;
+  overflow-wrap: anywhere;
+}
+
 .backend-builds {
   display: grid;
   gap: var(--gap-sm);

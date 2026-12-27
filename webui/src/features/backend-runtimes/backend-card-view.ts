@@ -11,13 +11,13 @@ import {
   backendInUse,
   installationName,
   outdatedRunningNames,
-  trustLabel,
-  updateSummary
+  trustLabel
 } from "./backend-status-data";
 import { installationRows } from "./installation-history-data";
 import { historyMarkup } from "./installation-history-view";
 import { noticeMarkup } from "./management-view";
 import { type ShownUpload, operationMarkup, uploadProgressMarkup } from "./operation-progress-view";
+import { updateSummaryOf } from "./update-summary-data";
 
 export interface BackendCardModel {
   management: BackendManagementState;
@@ -45,6 +45,7 @@ export function backendCardMarkup(model: BackendCardModel): SafeHTML {
     <h2>${backend.display_name}</h2>
     <dl class="backend-facts">
       <div><dt>In use</dt><dd>${inUseMarkup(backendInUse(management, backend), management.enabled)}</dd></div>
+      ${backend.wrapper_path ? html`<div><dt>Wrapper</dt><dd>${wrapperMarkup(backend.wrapper_path)}</dd></div>` : emptyHTML}
       ${management.enabled ? html`<div><dt>Source</dt><dd>${sourceMarkup(backend)}</dd></div>` : emptyHTML}
       ${management.enabled ? updateMarkup(backend, now) : emptyHTML}
     </dl>
@@ -82,6 +83,10 @@ function inUseMarkup(inUse: BackendInUse, managed: boolean): SafeHTML {
   }
 }
 
+function wrapperMarkup(wrapperPath: string): SafeHTML {
+  return html`<code class="backend-path">${wrapperPath}</code>${mutedText("The router starts this program instead of the backend. It decides which program really runs.", "p", "backend-update-notes")}`;
+}
+
 function sourceMarkup(backend: BackendRuntimeOverview): SafeHTML {
   return badgeRow(html`<span>${sourceText(backend.source, backend.official_repository)}</span>${backendButton({action: "source", label: "Change", accessibleName: `Change the source of ${backend.display_name}`, backendID: backend.id, look: "link"})}`);
 }
@@ -91,14 +96,14 @@ function sourceText(source: BackendSource, officialRepository: string): SafeHTML
     case "github":
       return html`GitHub <code>${source.repository_url}</code>${source.asset_pattern ? html`, files <code>${source.asset_pattern}</code>` : emptyHTML}${source.include_prereleases ? ", with prereleases" : ""}`;
     case "link":
-      return html`Link <code>${source.link_url}</code>`;
+      return html`Link <code>${source.link_url}</code>${source.link_sha256 ? "" : ", without a SHA-256"}`;
     default:
       return html`Official <code>${officialRepository}</code>`;
   }
 }
 
 function updateMarkup(backend: BackendRuntimeOverview, now: Date): SafeHTML {
-  const summary = updateSummary(backend.update, now);
+  const summary = updateSummaryOf(backend, now);
   if (!summary) {
     return emptyHTML;
   }

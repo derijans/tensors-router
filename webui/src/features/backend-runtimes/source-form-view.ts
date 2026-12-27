@@ -41,9 +41,10 @@ function kindFields(backend: BackendRuntimeOverview, values: SourceFormValues): 
       ${labelledToggle({id: "backendSourcePrereleases", name: "includePrereleases"}, values.includePrereleases, "Include prereleases")}
     `,
     link: html`
-      <p class="dialog-warning">The router installs the file only when it has the SHA-256 you enter here.</p>
+      <p class="dialog-warning">Files behind a link are not signed. With a SHA-256, the router installs only the file that has it. Without one, nothing checks the file, and you confirm that at every install.</p>
       <label>Link<input id="backendSourceLink" name="linkURL" type="url" required pattern="https://.*" title="The link must start with https://" placeholder="https://example.com/llama-server.zip" value="${values.linkURL}"></label>
-      <label>SHA-256 of the file<input id="backendSourceDigest" name="linkSHA256" type="text" required pattern="\\s*[0-9a-fA-F]{64}\\s*" title="64 hexadecimal characters" autocomplete="off" spellcheck="false" value="${values.linkSHA256}"></label>
+      <label>SHA-256 of the file (optional)<input id="backendSourceDigest" name="linkSHA256" type="text" pattern="\\s*[0-9a-fA-F]{64}\\s*" title="64 hexadecimal characters" autocomplete="off" spellcheck="false" value="${values.linkSHA256}"></label>
+      <p class="dialog-note">Leave it empty when the project replaces the file behind the link from time to time. "Check for update" then tells you whether the file changed.</p>
     `
   };
 }

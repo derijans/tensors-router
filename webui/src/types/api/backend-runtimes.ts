@@ -26,7 +26,7 @@ export interface BackendFile {
   size_bytes: number;
 }
 
-export type BackendTrust = "signed" | "github_checksum" | "operator_checksum" | "uploaded" | "existing";
+export type BackendTrust = "signed" | "github_checksum" | "operator_checksum" | "unchecked" | "uploaded" | "existing";
 
 export type BackendOrigin = "official" | "github" | "link" | "uploaded" | "existing";
 
@@ -74,6 +74,7 @@ export type BackendUpdateState =
   | "no_build"
   | "needs_choice"
   | "not_installed"
+  | "installed_not_in_use"
   | "unknown_version"
   | "up_to_date"
   | "available";
@@ -86,6 +87,7 @@ export interface FoundBackendRelease {
   files: BackendFile[];
   trust: BackendTrust;
   fallback: boolean;
+  rolling?: boolean;
   needs_choice: boolean;
   reason?: string;
 }
@@ -112,6 +114,7 @@ export interface BackendOperation {
   expected_bytes: number;
   files: BackendFile[];
   cancellable: boolean;
+  note?: string;
   error?: string;
   started_at?: string;
   finished_at?: string;
@@ -122,6 +125,7 @@ export interface BackendRuntimeOverview {
   display_name: string;
   official_repository: string;
   binary_path?: string;
+  wrapper_path?: string;
   unavailable?: string;
   active_installation_id?: string;
   previous_installation_id?: string;
@@ -167,6 +171,11 @@ export interface BackendSourceRequest {
   check_interval_hours?: number;
 }
 
+export interface BackendMissingRuntime {
+  summary: string;
+  steps: string[];
+}
+
 export interface BackendBuildChoice {
   file_name: string;
   label: string;
@@ -175,6 +184,7 @@ export interface BackendBuildChoice {
   recommended: boolean;
   signed: boolean;
   problem?: string;
+  missing_runtime?: BackendMissingRuntime;
 }
 
 export interface BackendReleaseChoice {
@@ -187,13 +197,16 @@ export interface BackendReleaseChoice {
 
 export interface BackendReleasesResponse {
   releases: BackendReleaseChoice[];
+  rolling?: BackendReleaseChoice[];
 }
 
 export interface BackendInstallRequest {
   release_id?: string;
   file_name?: string;
   sha256: string[];
+  link_url?: string;
   accept_unsigned?: boolean;
+  accept_unchecked?: boolean;
   activate: boolean;
 }
 

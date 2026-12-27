@@ -1,6 +1,6 @@
-import type { BackendInstallation, BackendManagementState, BackendOrigin, BackendRuntimeOverview, BackendTrust, BackendUpdate, FoundBackendRelease, Tone } from "../../types";
+import type { BackendInstallation, BackendManagementState, BackendOrigin, BackendRuntimeOverview, BackendTrust, Tone } from "../../types";
 import { lookupOr } from "../../lib/collections";
-import { formatTimeAgo, formatTimestamp } from "../../lib/format-time";
+import { type UpdateOffer, updateSummaryOf } from "./update-summary-data";
 
 export interface LabelledTone {
   label: string;
@@ -11,6 +11,7 @@ const trustLabels: Record<BackendTrust, LabelledTone> = {
   signed: {label: "Signed", tone: "success"},
   github_checksum: {label: "GitHub checksum, not signed", tone: "warning"},
   operator_checksum: {label: "Checksum from an admin, not signed", tone: "warning"},
+  unchecked: {label: "Not checked", tone: "warning"},
   uploaded: {label: "Uploaded, not signed", tone: "neutral"},
   existing: {label: "Already on disk, not checked", tone: "neutral"}
 };
@@ -66,64 +67,6 @@ export function outdatedRunningNames(backend: BackendRuntimeOverview): string[] 
     });
 }
 
-export type UpdateOffer = "install" | "choose" | "none";
-
-export interface UpdateSummary {
-  text: string;
-  tone: Tone;
-  notes: string[];
-  error: string;
-  offer: UpdateOffer;
-}
-
-export function updateSummary(update: BackendUpdate, now: Date): UpdateSummary | null {
-  const found = update.found;
-  const version = found?.version || "A release";
-  const checked = update.checked_at ? [`Checked ${formatTimeAgo(update.checked_at, now)}`] : [];
-  const reason = found?.reason ? [found.reason] : [];
-  const summary = (text: string, tone: Tone, offer: UpdateOffer = "none", notes: string[] = []): UpdateSummary => ({text, tone, offer, notes: [...notes, ...checked], error: ""});
-  switch (update.state) {
-    case "not_offered":
-      return null;
-    case "not_checked":
-      return summary("Not checked yet", "neutral");
-    case "check_failed":
-      return {text: "The last check failed", tone: "danger", offer: "none", notes: [...checked, ...retryNote(update), ...lastGoodResult(update, now)], error: update.error || "The router gave no reason."};
-    case "no_build":
-      return summary(found?.version ? `No official build of ${found.version} for this node` : "No official build for this node", "warning", "none", reason);
-    case "needs_choice":
-      return summary(`${version} is available, choose a build`, "info", "choose", reason);
-    case "not_installed":
-      return summary(`${version} can be installed`, "info", installOffer(found), reason);
-    case "unknown_version":
-      return summary(`${version} is the newest release. The version in use is unknown`, "info", installOffer(found), reason);
-    case "available":
-      return summary(`${version} is available`, "info", installOffer(found), reason);
-    case "up_to_date":
-      return summary("Up to date", "success");
-    default:
-      return summary("Update status unknown", "warning");
-  }
-}
-
-function installOffer(found: FoundBackendRelease | undefined): UpdateOffer {
-  if (!found) {
-    return "none";
-  }
-  return found.needs_choice || found.files.length === 0 ? "choose" : "install";
-}
-
-function retryNote(update: BackendUpdate): string[] {
-  return update.retry_at ? [`Next try possible after ${formatTimestamp(update.retry_at)}`] : [];
-}
-
-function lastGoodResult(update: BackendUpdate, now: Date): string[] {
-  if (!update.found || !update.succeeded_at) {
-    return [];
-  }
-  return [`Last good check ${formatTimeAgo(update.succeeded_at, now)}: newest release ${update.found.version}`];
-}
-
 export interface BackendActions {
   busy: boolean;
   install: "update" | "choose" | "link" | "none";
@@ -145,12 +88,12 @@ export function backendActions(management: BackendManagementState, backend: Back
     return noActions;
   }
   const official = backend.source.kind === "official";
-  const offer = official ? updateSummary(backend.update, now)?.offer ?? "none" : "none";
+  const offer = official ? updateSummaryOf(backend, now)?.offer ?? "none" : "none";
   return {
     busy: backendIsBusy(backend, uploading),
     install: primaryInstall(backend, offer),
     chooseRelease: official && offer !== "choose",
-    check: official,
+    check: backend.update.state !== "not_offered" && backend.source.kind !== "github",
     upload: true,
     editSettings: true,
     editSource: true

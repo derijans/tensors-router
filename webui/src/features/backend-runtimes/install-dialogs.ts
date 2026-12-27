@@ -1,13 +1,15 @@
 import { getBackendReleases, installBackend } from "../../api/backend-runtimes-api";
-import type { BackendInstallRequest, BackendReleaseChoice } from "../../types";
+import type { BackendInstallRequest, BackendReleasesResponse } from "../../types";
 import { openBackendDialog, renderBackendDialog } from "./backend-runtimes-dialog";
 import { loadBackendRuntimes } from "./backend-runtimes";
 import { type ShownBackend, asAdmin, shownBackend } from "./backend-runtimes-state";
 import { versionInUse } from "./backend-status-data";
 import { runBackendTask } from "./backend-task";
 import { formChecked, formText } from "./form-values";
-import { type ReleaseSelection, initialReleaseSelection, linkInstallRequest, releaseInstallRequest, selectRelease, selectedBuild, shownBuildOfRelease, shownBuildOfUpdate } from "./release-choice-data";
-import { type InstallPlace, installConfirmationMarkup, linkInstallMarkup, releaseChoiceMarkup } from "./release-choice-view";
+import { linkInstallMarkup } from "./link-install-view";
+import { missingRuntimeMarkup } from "./missing-runtime-view";
+import { type ReleaseSelection, type ShownBuild, initialReleaseSelection, linkInstallRequest, releaseInstallRequest, selectRelease, selectedBuild, shownBuildOf, shownBuildOfUpdate } from "./release-choice-data";
+import { type InstallPlace, installConfirmationMarkup, releaseChoiceMarkup } from "./release-choice-view";
 
 const startingInstall = "Starting the install…";
 
@@ -38,39 +40,51 @@ export function openLinkInstall(backendID: string): void {
 export function openReleaseChoice(backendID: string): Promise<void> {
   const target = shownBackend(backendID);
   return runBackendTask({scope: backendID, label: "Loading the releases…", reload: false, task: async () => {
-    const {releases} = await asAdmin(target.nodeID, admin => getBackendReleases(admin, backendID));
-    showReleaseChoice(target, releases);
+    showReleaseChoice(target, await asAdmin(target.nodeID, admin => getBackendReleases(admin, backendID)));
   }});
 }
 
-function showReleaseChoice(target: ShownBackend, releases: readonly BackendReleaseChoice[]): void {
+function showReleaseChoice(target: ShownBackend, choices: BackendReleasesResponse): void {
   const place = installPlace(target);
   const {found, state: updateState} = target.backend.update;
   const reason = updateState === "needs_choice" ? found?.reason ?? "" : "";
-  let selection = initialReleaseSelection(releases, found?.release_id ?? "");
-  const content = (): ReturnType<typeof releaseChoiceMarkup> => releaseChoiceMarkup(place, releases, selection, reason);
+  let selection = initialReleaseSelection(choices, found?.release_id ?? "");
+  const content = (): ReturnType<typeof releaseChoiceMarkup> => releaseChoiceMarkup(place, choices, selection, reason);
   openBackendDialog({
     content: content(),
     submitLabel: startingInstall,
     changed: form => {
-      selection = changedSelection(releases, selection, new FormData(form));
+      selection = changedSelection(choices, selection, new FormData(form));
       renderBackendDialog(content());
     },
     submit: async () => {
-      const selected = selectedBuild(releases, selection);
-      if (selected?.build) {
-        await install(target, releaseInstallRequest(shownBuildOfRelease(selected.release, selected.build), selection.activate));
+      const selected = selectedBuild(choices, selection);
+      if (selected) {
+        await installOrExplain(target, shownBuildOf(selected), selection.activate);
       }
     }
   });
 }
 
-function changedSelection(releases: readonly BackendReleaseChoice[], selection: ReleaseSelection, values: FormData): ReleaseSelection {
-  const releaseID = formText(values, "release");
+async function installOrExplain(target: ShownBackend, shown: ShownBuild, activate: boolean): Promise<void> {
+  const request = releaseInstallRequest(shown, activate);
+  if (!shown.missingRuntime) {
+    await install(target, request);
+    return;
+  }
+  openBackendDialog({
+    content: missingRuntimeMarkup(installPlace(target), shown, shown.missingRuntime),
+    submitLabel: startingInstall,
+    submit: () => install(target, request)
+  });
+}
+
+function changedSelection(choices: BackendReleasesResponse, selection: ReleaseSelection, values: FormData): ReleaseSelection {
+  const releaseID = values.has("release") ? formText(values, "release") : selection.releaseID;
   const activate = formChecked(values, "activate");
   return releaseID === selection.releaseID
-    ? {releaseID, activate, fileName: formText(values, "build")}
-    : {...selectRelease(releases, selection, releaseID), activate};
+    ? {releaseID, activate, buildKey: formText(values, "build")}
+    : {...selectRelease(choices, selection, releaseID), activate};
 }
 
 async function install(target: ShownBackend, request: BackendInstallRequest): Promise<void> {

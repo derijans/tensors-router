@@ -27,6 +27,7 @@ export function operationMarkup(operation: BackendOperation, now: Date): SafeHTM
   return html`
     <section class="backend-operation" aria-label="Last action">
       <p>${badge(summary.title, summary.tone)}</p>
+      ${summary.note ? html`<p>${summary.note}</p>` : emptyHTML}
       ${summary.error ? errorAlert(summary.error, "backend-error") : emptyHTML}
       ${operation.state === "succeeded" ? receivedFiles(operation.files) : emptyHTML}
     </section>

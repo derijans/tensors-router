@@ -1,6 +1,6 @@
 import { type SafeHTML, emptyHTML, html } from "../../lib/safe-html";
 import { formatCalendarDate } from "../../lib/format-time";
-import type { BackendBuildChoice, BackendReleaseChoice, BackendSource } from "../../types";
+import type { BackendReleaseChoice, BackendReleasesResponse } from "../../types";
 import { attributes } from "../../ui/attributes";
 import { badge, badgeRow } from "../../ui/badge";
 import { labelledToggle } from "../../ui/form";
@@ -8,7 +8,7 @@ import { optionElement } from "../../ui/select";
 import { mutedText } from "../../ui/text";
 import { dialogForm, submitButton } from "./backend-dialog-frame-view";
 import { filesMarkup } from "./backend-files-view";
-import { type ReleaseSelection, type ShownBuild, selectedBuild, shownBuildOfRelease } from "./release-choice-data";
+import { type OfferedBuild, type ReleaseSelection, type ShownBuild, offeredBuilds, selectedBuild, shownBuildOf } from "./release-choice-data";
 
 export interface InstallPlace {
   backendName: string;
@@ -31,36 +31,27 @@ export function installConfirmationMarkup(place: InstallPlace, shown: ShownBuild
   `, [submitButton(installLabel(shown.signed))]);
 }
 
-export function linkInstallMarkup(place: InstallPlace, source: BackendSource): SafeHTML {
-  return dialogForm(`Install ${place.backendName} from the link?`, html`
-    <p class="dialog-warning">This file is not signed. It is installed only when it has this SHA-256, which an admin entered. The program runs on ${place.nodeName}.</p>
-    <p class="backend-path">Link <code>${source.link_url}</code></p>
-    <p class="backend-path">SHA-256 <code>${source.link_sha256}</code></p>
-    ${activationToggle(place, true)}
-  `, [submitButton("Install")]);
-}
-
-export function releaseChoiceMarkup(place: InstallPlace, releases: readonly BackendReleaseChoice[], selection: ReleaseSelection, reason: string): SafeHTML {
+export function releaseChoiceMarkup(place: InstallPlace, choices: BackendReleasesResponse, selection: ReleaseSelection, reason: string): SafeHTML {
   const title = `Choose a build of ${place.backendName}`;
-  const selected = selectedBuild(releases, selection);
-  if (!selected) {
+  const offered = offeredBuilds(choices, selection.releaseID);
+  if (offered.length === 0) {
     return dialogForm(title, mutedText("The source has no build for this node.", "p"), []);
   }
-  const {release, build} = selected;
-  const shown = build ? shownBuildOfRelease(release, build) : null;
+  const selected = selectedBuild(choices, selection);
+  const shown = selected ? shownBuildOf(selected) : null;
   return dialogForm(title, html`
     ${reason ? mutedText(reason, "p") : emptyHTML}
-    <label>Release<select id="backendReleaseSelect" name="release">${releases.map(candidate => optionElement(candidate.release_id, releaseLabel(candidate), candidate.release_id === release.release_id))}</select></label>
+    ${choices.releases.length > 0 ? releaseSelect(choices.releases, selection.releaseID) : emptyHTML}
     <fieldset id="backendBuilds" class="backend-builds" data-keeps-scroll>
       <legend>Build for ${place.nodeName}</legend>
-      ${release.builds.map((candidate, index) => buildOption(candidate, index, candidate === build))}
+      ${offered.map((candidate, index) => buildOption(candidate, index, candidate.key === selected?.key))}
     </fieldset>
     ${shown ? shownBuildMarkup(shown) : emptyHTML}
     ${activationToggle(place, selection.activate)}
-  `, [submitButton(installLabel(shown?.signed ?? true), {"data-unavailable": !shown, disabled: !shown})]);
+  `, [submitButton(shown?.missingRuntime ? "Continue" : installLabel(shown?.signed ?? true), {"data-unavailable": !shown, disabled: !shown})]);
 }
 
-function activationToggle(place: InstallPlace, checked: boolean): SafeHTML {
+export function activationToggle(place: InstallPlace, checked: boolean): SafeHTML {
   const replaced = place.versionInUse ? ` instead of ${place.versionInUse}` : "";
   return html`
     ${labelledToggle({id: "backendActivateToggle", name: "activate"}, checked, `Use it after the install${replaced}`)}
@@ -68,19 +59,30 @@ function activationToggle(place: InstallPlace, checked: boolean): SafeHTML {
   `;
 }
 
-function installLabel(signed: boolean): string {
+export function installLabel(signed: boolean): string {
   return signed ? "Install" : "Install unsigned build";
 }
 
 function shownBuildMarkup(shown: ShownBuild): SafeHTML {
-  const released = shown.publishedAt ? `, released ${formatCalendarDate(shown.publishedAt)}` : "";
   return html`
     ${shown.signed ? emptyHTML : html`<p class="dialog-warning">This build is not signed. Its SHA-256 comes from GitHub, so only GitHub vouches for the files. Install it only if you trust that release.</p>`}
     <div class="backend-shown-build">
-      <p>Release <strong>${shown.version}</strong>${released}${shown.label ? `, build ${shown.label}` : ""}</p>
+      <p>${releaseText(shown)}${shown.label ? `, build ${shown.label}` : ""}</p>
+      ${shown.rolling ? mutedText('A rolling build has no fixed version: the project replaces its file from time to time. "Check for update" tells you when there is a new one.', "p") : emptyHTML}
       ${filesMarkup(shown.files)}
     </div>
   `;
+}
+
+function releaseText(shown: ShownBuild): SafeHTML {
+  const date = shown.publishedAt ? formatCalendarDate(shown.publishedAt) : "";
+  return shown.rolling
+    ? html`Rolling build <strong>${shown.version}</strong>${date ? `, file of ${date}` : ""}`
+    : html`Release <strong>${shown.version}</strong>${date ? `, released ${date}` : ""}`;
+}
+
+function releaseSelect(releases: readonly BackendReleaseChoice[], selectedID: string): SafeHTML {
+  return html`<label>Release<select id="backendReleaseSelect" name="release">${releases.map(release => optionElement(release.release_id, releaseLabel(release), release.release_id === selectedID))}</select></label>`;
 }
 
 function releaseLabel(release: BackendReleaseChoice): string {
@@ -88,16 +90,28 @@ function releaseLabel(release: BackendReleaseChoice): string {
   return `${release.version}${published}${release.prerelease ? " · prerelease" : ""}`;
 }
 
-function buildOption(build: BackendBuildChoice, index: number, checked: boolean): SafeHTML {
-  const radio = html`<input type="radio"${attributes({id: `backendBuild-${index}`, name: "build", value: build.file_name, checked, disabled: Boolean(build.problem)})}>`;
+function buildOption(offered: OfferedBuild, index: number, checked: boolean): SafeHTML {
+  const {build, release, rolling} = offered;
+  const radio = html`<input type="radio"${attributes({id: `backendBuild-${index}`, name: "build", value: offered.key, checked, disabled: Boolean(build.problem)})}>`;
+  const date = rolling && release.published_at ? `, file of ${formatCalendarDate(release.published_at)}` : "";
   return html`
     <label class="backend-build-option">
       ${radio}
       <span class="backend-build-name">
-        ${badgeRow(html`<strong>${build.label || build.file_name}</strong>${build.recommended ? badge("Recommended", "success") : emptyHTML}${build.signed ? badge("Signed", "success") : badge("Not signed", "warning")}${build.recognized ? emptyHTML : badge("Unknown file name", "warning")}`)}
-        ${build.label ? mutedText(build.file_name, "small") : emptyHTML}
+        ${badgeRow(html`<strong>${build.label || build.file_name}</strong>${buildBadges(offered)}`)}
+        ${build.label ? mutedText(`${build.file_name}${date}`, "small") : emptyHTML}
         ${build.problem ? html`<small class="error-text">${build.problem}</small>` : emptyHTML}
       </span>
     </label>
+  `;
+}
+
+function buildBadges({build, rolling}: OfferedBuild): SafeHTML {
+  return html`
+    ${build.recommended ? badge("Recommended", "success") : emptyHTML}
+    ${rolling ? badge("Rolling build", "info") : emptyHTML}
+    ${build.signed ? badge("Signed", "success") : badge("Not signed", "warning")}
+    ${build.recognized ? emptyHTML : badge("Unknown file name", "warning")}
+    ${build.missing_runtime ? badge("Needs extra steps", "warning") : emptyHTML}
   `;
 }

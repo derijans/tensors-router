@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { backendActions, backendInUse, outdatedRunningNames, updateSummary } from "../features/backend-runtimes/backend-status-data";
-import type { BackendUpdate, FoundBackendRelease } from "../types";
-import { backend, digest, installation, management, operation } from "./backend-runtimes-fixtures";
+import { backendActions, backendInUse, outdatedRunningNames } from "../features/backend-runtimes/backend-status-data";
+import { linkSummary, updateSummary } from "../features/backend-runtimes/update-summary-data";
+import type { BackendSource, BackendUpdate, FoundBackendRelease } from "../types";
+import { backend, digest, installation, management, operation, otherDigest } from "./backend-runtimes-fixtures";
 
 const now = new Date("2026-12-26T12:00:00Z");
 
@@ -14,7 +15,7 @@ const found: FoundBackendRelease = {
   needs_choice: false
 };
 
-const states: BackendUpdate["state"][] = ["not_offered", "not_checked", "check_failed", "no_build", "needs_choice", "not_installed", "unknown_version", "up_to_date", "available"];
+const states: BackendUpdate["state"][] = ["not_offered", "not_checked", "check_failed", "no_build", "needs_choice", "not_installed", "installed_not_in_use", "unknown_version", "up_to_date", "available"];
 
 describe("update text", () => {
   it("says up to date only for the state that means it", () => {
@@ -45,12 +46,35 @@ describe("update text", () => {
   });
 });
 
+describe("text for a direct link", () => {
+  const link: BackendSource = {kind: "link", link_url: "https://example.com/llama.zip", include_prereleases: false, check_interval_hours: 24};
+
+  it("speaks of the file and never offers an update install", () => {
+    const texts = states.map(state => linkSummary(link, {state, found, error: "down"}, now));
+    expect(new Set(texts.map(summary => summary?.text)).size).toBe(states.length);
+    expect(texts.every(summary => summary === null || summary.offer === "none" || summary.text.includes("choose"))).toBe(true);
+    expect(linkSummary(link, {state: "available", found}, now)?.text).toBe("The file behind the link changed");
+  });
+
+  it("warns when the stored checksum cannot fit the new file", () => {
+    const notes = (stored: string): string => linkSummary({...link, link_sha256: stored}, {state: "available", found}, now)?.notes.join(" ") ?? "";
+    expect(notes(otherDigest)).toContain("belongs to an earlier file");
+    expect(notes(digest)).not.toContain("belongs to an earlier file");
+    expect(notes("")).not.toContain("belongs to an earlier file");
+  });
+});
+
 describe("backend actions", () => {
   const update: BackendUpdate = {state: "available", found};
 
-  it("checks for updates only for the official source", () => {
+  it("checks the official source and links, but no other repository", () => {
     const offered = (["official", "github", "link"] as const).map(kind => backendActions(management(), backend({update, source: {kind, include_prereleases: false, check_interval_hours: 24}}), false, now));
-    expect(offered.map(actions => [actions.check, actions.install])).toEqual([[true, "update"], [false, "choose"], [false, "link"]]);
+    expect(offered.map(actions => [actions.check, actions.install])).toEqual([[true, "update"], [false, "choose"], [true, "link"]]);
+  });
+
+  it("offers no check for a link on an older router that cannot do it", () => {
+    const older = backend({update: {state: "not_offered"}, source: {kind: "link", include_prereleases: false, check_interval_hours: 24}});
+    expect(backendActions(management(), older, false, now)).toMatchObject({check: false, install: "link"});
   });
 
   it("offers nothing while config.yaml applies", () => {

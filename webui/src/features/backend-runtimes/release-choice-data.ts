@@ -1,4 +1,4 @@
-import type { BackendBuildChoice, BackendFile, BackendInstallRequest, BackendReleaseChoice, BackendSource, FoundBackendRelease } from "../../types";
+import type { BackendBuildChoice, BackendFile, BackendInstallRequest, BackendMissingRuntime, BackendReleaseChoice, BackendReleasesResponse, BackendSource, FoundBackendRelease } from "../../types";
 
 export interface ShownBuild {
   releaseID: string;
@@ -8,6 +8,8 @@ export interface ShownBuild {
   fileName: string;
   files: readonly BackendFile[];
   signed: boolean;
+  rolling: boolean;
+  missingRuntime: BackendMissingRuntime | null;
 }
 
 export function shownBuildOfUpdate(found: FoundBackendRelease): ShownBuild | null {
@@ -22,11 +24,14 @@ export function shownBuildOfUpdate(found: FoundBackendRelease): ShownBuild | nul
     label: found.build ?? "",
     fileName: program.name,
     files: found.files,
-    signed: found.trust === "signed"
+    signed: found.trust === "signed",
+    rolling: found.rolling ?? false,
+    missingRuntime: null
   };
 }
 
-export function shownBuildOfRelease(release: BackendReleaseChoice, build: BackendBuildChoice): ShownBuild {
+export function shownBuildOf(offered: OfferedBuild): ShownBuild {
+  const {release, build, rolling} = offered;
   return {
     releaseID: release.release_id,
     version: release.version,
@@ -34,7 +39,9 @@ export function shownBuildOfRelease(release: BackendReleaseChoice, build: Backen
     label: build.label,
     fileName: build.file_name,
     files: build.files,
-    signed: build.signed
+    signed: build.signed,
+    rolling,
+    missingRuntime: build.missing_runtime ?? null
   };
 }
 
@@ -49,39 +56,51 @@ export function releaseInstallRequest(shown: ShownBuild, activate: boolean): Bac
 }
 
 export function linkInstallRequest(shown: BackendSource, activate: boolean): BackendInstallRequest {
-  return {sha256: [shown.link_sha256 ?? ""], activate};
+  return shown.link_sha256
+    ? {sha256: [shown.link_sha256], activate}
+    : {sha256: [], link_url: shown.link_url ?? "", accept_unchecked: true, activate};
+}
+
+export interface OfferedBuild {
+  key: string;
+  release: BackendReleaseChoice;
+  build: BackendBuildChoice;
+  rolling: boolean;
 }
 
 export interface ReleaseSelection {
   releaseID: string;
-  fileName: string;
+  buildKey: string;
   activate: boolean;
 }
 
-export interface SelectedBuild {
-  release: BackendReleaseChoice;
-  build: BackendBuildChoice | undefined;
+export function offeredBuilds(choices: BackendReleasesResponse, releaseID: string): OfferedBuild[] {
+  const regular = choices.releases.filter(release => release.release_id === releaseID);
+  return [...buildsOf(regular, false), ...buildsOf(choices.rolling ?? [], true)];
 }
 
-export function initialReleaseSelection(releases: readonly BackendReleaseChoice[], preferredReleaseID: string): ReleaseSelection {
-  const release = releases.find(candidate => candidate.release_id === preferredReleaseID) ?? releases[0];
-  return {releaseID: release?.release_id ?? "", fileName: preselectedFileName(release), activate: true};
+export function initialReleaseSelection(choices: BackendReleasesResponse, preferredReleaseID: string): ReleaseSelection {
+  const release = choices.releases.find(candidate => candidate.release_id === preferredReleaseID) ?? choices.releases[0];
+  const releaseID = release?.release_id ?? "";
+  const offered = offeredBuilds(choices, releaseID);
+  const preferredRolling = offered.find(candidate => candidate.rolling && candidate.release.release_id === preferredReleaseID && !candidate.build.problem);
+  return {releaseID, buildKey: preferredRolling?.key ?? preselectedKey(offered), activate: true};
 }
 
-export function selectRelease(releases: readonly BackendReleaseChoice[], selection: ReleaseSelection, releaseID: string): ReleaseSelection {
-  return {...selection, releaseID, fileName: preselectedFileName(releases.find(release => release.release_id === releaseID))};
+export function selectRelease(choices: BackendReleasesResponse, selection: ReleaseSelection, releaseID: string): ReleaseSelection {
+  return {...selection, releaseID, buildKey: preselectedKey(offeredBuilds(choices, releaseID))};
 }
 
-export function selectedBuild(releases: readonly BackendReleaseChoice[], selection: ReleaseSelection): SelectedBuild | null {
-  const release = releases.find(candidate => candidate.release_id === selection.releaseID);
-  if (!release) {
-    return null;
-  }
-  return {release, build: release.builds.find(build => build.file_name === selection.fileName && !build.problem)};
+export function selectedBuild(choices: BackendReleasesResponse, selection: ReleaseSelection): OfferedBuild | null {
+  return offeredBuilds(choices, selection.releaseID).find(offered => offered.key === selection.buildKey && !offered.build.problem) ?? null;
 }
 
-function preselectedFileName(release: BackendReleaseChoice | undefined): string {
-  const installable = release?.builds.filter(build => !build.problem) ?? [];
-  const recommended = installable.find(build => build.recommended);
-  return (recommended ?? (installable.length === 1 ? installable[0] : undefined))?.file_name ?? "";
+function buildsOf(releases: readonly BackendReleaseChoice[], rolling: boolean): OfferedBuild[] {
+  return releases.flatMap(release => release.builds.map(build => ({key: `${release.release_id}/${build.file_name}`, release, build, rolling})));
+}
+
+function preselectedKey(offered: readonly OfferedBuild[]): string {
+  const complete = offered.filter(({build}) => !build.problem && !build.missing_runtime);
+  const recommended = complete.find(({build}) => build.recommended);
+  return (recommended ?? (complete.length === 1 ? complete[0] : undefined))?.key ?? "";
 }

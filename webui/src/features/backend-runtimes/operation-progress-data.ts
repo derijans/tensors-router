@@ -59,7 +59,7 @@ export function transferProgress(completed: number, total: number): TransferProg
 
 export type OperationSummary =
   | {kind: "running"; title: string; step: string; transfer: TransferProgress | null; cancellable: boolean}
-  | {kind: "finished"; title: string; tone: Tone; error: string};
+  | {kind: "finished"; title: string; tone: Tone; note: string; error: string};
 
 export function operationSummary(operation: BackendOperation, now: Date): OperationSummary {
   const title = actionLabel(operation.action);
@@ -73,5 +73,5 @@ export function operationSummary(operation: BackendOperation, now: Date): Operat
     };
   }
   const finished = operation.finished_at ? ` ${formatTimeAgo(operation.finished_at, now)}` : "";
-  return {kind: "finished", title: `${title}: ${operation.state}${finished}`, tone: resultTone(operation.state), error: operation.error ?? ""};
+  return {kind: "finished", title: `${title}: ${operation.state}${finished}`, tone: resultTone(operation.state), note: operation.note ?? "", error: operation.error ?? ""};
 }
