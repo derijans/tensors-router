@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "499534203",
+      "tag": "master-1350-f8259ea",
+      "published_at": "2026-12-27T12:35:06Z",
+      "payloads": [
+        {
+          "name": "sd-master-f8259ea-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1350-f8259ea/sd-master-f8259ea-bin-win-cpu-x64.zip",
+          "length": 21075366,
+          "sha256": "18b41b207871ce1e2e17f1867da2721bd0285679682a1c360573b7187ec075b0"
+        }
+      ]
+    }
+  ]
+}

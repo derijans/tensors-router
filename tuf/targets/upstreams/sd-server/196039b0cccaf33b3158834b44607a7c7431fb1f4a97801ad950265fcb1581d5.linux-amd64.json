@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "499534203",
+      "tag": "master-1350-f8259ea",
+      "published_at": "2026-12-27T12:35:06Z",
+      "payloads": [
+        {
+          "name": "sd-master-f8259ea-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1350-f8259ea/sd-master-f8259ea-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35495767,
+          "sha256": "4c7fe4efd2d6f43a1055334cec3ff78e1540a41e2b6693ce9cde37cb9e8637a2"
+        }
+      ]
+    }
+  ]
+}
