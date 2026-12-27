@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "499008418",
+      "tag": "master-1339-75c49f8",
+      "published_at": "2026-12-27T00:20:10Z",
+      "payloads": [
+        {
+          "name": "sd-master-75c49f8-bin-win-cpu-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1339-75c49f8/sd-master-75c49f8-bin-win-cpu-x64.zip",
+          "length": 21081685,
+          "sha256": "7e7fce3e20fe49ae822219771f47fd70ca797c6f50d63825a608944448a7e2d9"
+        }
+      ]
+    }
+  ]
+}
