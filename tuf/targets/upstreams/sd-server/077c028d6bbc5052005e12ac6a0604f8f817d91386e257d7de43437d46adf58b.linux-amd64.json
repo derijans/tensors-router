@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/leejet/stable-diffusion.cpp",
+  "releases": [
+    {
+      "id": "499792384",
+      "tag": "master-1352-400a530",
+      "published_at": "2026-12-27T17:04:22Z",
+      "payloads": [
+        {
+          "name": "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "length": 35499266,
+          "sha256": "d4ea6a1a1e3d98ae55efb136ea62c1e86406547896766fc14dd75cc75e9393dd"
+        }
+      ]
+    }
+  ]
+}
