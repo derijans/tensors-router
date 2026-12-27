@@ -3,10 +3,10 @@ package native
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"tensors-router/internal/backendwrapper"
 	"tensors-router/internal/catalog"
 	"tensors-router/internal/mcp"
 )
@@ -50,8 +50,11 @@ func (manager *Manager) launchArgumentsFor(profile LaunchProfile, filename strin
 	return args, nil
 }
 
-func launchCommand(profile LaunchProfile, args []string) *exec.Cmd {
-	cmd := exec.Command(profile.BinaryPath, args...)
-	cmd.Env = ProcessEnv(profile.BinaryPath, os.Environ())
-	return cmd
+func launchFor(profile LaunchProfile, args []string) backendwrapper.Launch {
+	return backendwrapper.Launch{
+		WrapperPath: profile.WrapperPath,
+		Program:     profile.BinaryPath,
+		Arguments:   args,
+		Environment: ProcessEnv(profile.BinaryPath, os.Environ()),
+	}
 }

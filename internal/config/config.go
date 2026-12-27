@@ -97,6 +97,7 @@ type KoboldConfig struct {
 	SkipLauncher            bool
 	NoModel                 bool
 	HideWindow              bool
+	WrapperPath             string
 }
 
 type NativeServerConfig struct {
@@ -107,6 +108,7 @@ type NativeServerConfig struct {
 	DataDir                 string
 	ExtraArgs               []string
 	HideWindow              bool
+	WrapperPath             string
 }
 
 type LoggingConfig struct {

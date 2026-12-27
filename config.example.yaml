@@ -77,6 +77,7 @@ kobold:
   skip_launcher: true
   no_model: true
   hide_window: true
+  wrapper_path: ""
   extra_args: []
 
 llama:
@@ -87,6 +88,7 @@ llama:
   binary_path: "./bin/llama/llama-server"
   data_dir: "./data/llama"
   hide_window: true
+  wrapper_path: ""
   extra_args: []
 
 sdcpp:
@@ -94,6 +96,7 @@ sdcpp:
   binary_path: "./bin/stable-diffusion/build/bin/sd-server"
   data_dir: "./data/sdcpp"
   hide_window: true
+  wrapper_path: ""
   extra_args: []
 
 whispercpp:
@@ -101,6 +104,7 @@ whispercpp:
   binary_path: "./bin/whisper/whisper-server"
   data_dir: "./data/whispercpp"
   hide_window: true
+  wrapper_path: ""
   extra_args: []
 
 vllm:

@@ -9,6 +9,7 @@ import (
 type LaunchProfile struct {
 	InstallationID string
 	BinaryPath     string
+	WrapperPath    string
 	ExtraArgs      []string
 	HideWindow     bool
 	Multiuser      int
@@ -27,6 +28,7 @@ func (profile LaunchProfile) Installation() backendlaunch.Installation {
 
 func (profile LaunchProfile) Equal(other LaunchProfile) bool {
 	return profile.Installation() == other.Installation() &&
+		profile.WrapperPath == other.WrapperPath &&
 		slices.Equal(profile.ExtraArgs, other.ExtraArgs) &&
 		profile.HideWindow == other.HideWindow &&
 		profile.Multiuser == other.Multiuser &&

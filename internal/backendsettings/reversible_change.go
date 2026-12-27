@@ -25,6 +25,9 @@ func (manager *Manager) ChangeReversibly(ctx context.Context, values Values) (*R
 	if err != nil {
 		return nil, asInvalidSettings(err)
 	}
+	if err := checkOnNode(normalized); err != nil {
+		return nil, asInvalidSettings(err)
+	}
 	previous := make(Values, len(normalized))
 	outcome, err := manager.change(ctx, func(change *stateChange) error {
 		if !change.state.Switch.Enabled {

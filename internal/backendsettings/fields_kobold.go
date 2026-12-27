@@ -16,6 +16,8 @@ func koboldFields() []Field {
 			func(cfg *config.Config) *string { return &cfg.Kobold.DataDir }),
 		stringListField(setting("extra_args", AppliesAtBackendStart, "Additional KoboldCpp arguments."),
 			func(cfg *config.Config) *[]string { return &cfg.Kobold.ExtraArgs }),
+		wrapperField(setting("wrapper_path", AppliesAtBackendStart, wrapperDescription("KoboldCpp")),
+			func(cfg *config.Config) *string { return &cfg.Kobold.WrapperPath }),
 		booleanField(setting("hide_window", AppliesAtBackendStart, "Hides the KoboldCpp window where the platform supports it."),
 			func(cfg *config.Config) *bool { return &cfg.Kobold.HideWindow }),
 		integerField(setting("multiuser", AppliesAtBackendStart, "Requests KoboldCpp accepts into its queue."),

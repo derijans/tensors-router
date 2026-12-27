@@ -73,7 +73,7 @@ type Manager struct {
 	generated       map[string]struct{}
 	portReleaseWait time.Duration
 
-	queueLimitFlagRejectedBy map[backendlaunch.Installation]struct{}
+	queueLimitFlagRejectedBy map[launchedProgram]struct{}
 }
 
 const embeddingsRole = "embeddings"
@@ -125,7 +125,7 @@ func newManager(config ProcessConfig, role string) (*Manager, error) {
 		generated:       make(map[string]struct{}),
 		portReleaseWait: stoppedBackendPortReleaseWait,
 
-		queueLimitFlagRejectedBy: make(map[backendlaunch.Installation]struct{}),
+		queueLimitFlagRejectedBy: make(map[launchedProgram]struct{}),
 	}, nil
 }
 
@@ -207,7 +207,7 @@ func (manager *Manager) launchLocked(ctx context.Context, profile LaunchProfile)
 			return nil
 		}
 		var unsupportedFlag *unsupportedQueueLimitFlagError
-		if errors.As(err, &unsupportedFlag) && manager.switchToLegacyQueueLimitFlag(profile.Installation()) {
+		if errors.As(err, &unsupportedFlag) && manager.switchToLegacyQueueLimitFlag(profile.launchedProgram()) {
 			log.Printf("koboldcpp at %s rejected %s (added in %s); relaunching with %s", profile.BinaryPath, queueLimitFlag, queueLimitFlagMinimumVersion, legacyQueueLimitFlag)
 			manager.endpoint.Release(portalloc.Default())
 			continue
@@ -240,11 +240,17 @@ func (manager *Manager) spawnLocked(ctx context.Context, profile LaunchProfile) 
 		stderr = io.MultiWriter(stderr, logFile)
 	}
 
-	cmd := manager.launchCommandFor(profile)
+	launch := manager.launchFor(profile)
+	cmd, err := launch.Command()
+	if err != nil {
+		_ = closeLogFile(logFile)
+		return err
+	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
-	if err := processcontrol.Start(cmd, processcontrol.Options{HideWindow: profile.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true}); err != nil {
+	endLeftovers, err := launch.Start(cmd, processcontrol.Options{HideWindow: profile.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true})
+	if err != nil {
 		_ = closeLogFile(logFile)
 		return err
 	}
@@ -263,6 +269,7 @@ func (manager *Manager) spawnLocked(ctx context.Context, profile LaunchProfile) 
 
 	go func() {
 		err := cmd.Wait()
+		endLeftovers()
 		endLaunch()
 		manager.exitMu.Lock()
 		manager.exitErr = err
@@ -284,7 +291,7 @@ func (manager *Manager) spawnLocked(ctx context.Context, profile LaunchProfile) 
 		if errors.As(err, &exitErr) && queueLimitRejection.Rejected() {
 			return &unsupportedQueueLimitFlagError{err: err}
 		}
-		return err
+		return launch.Explain(err)
 	}
 
 	return nil

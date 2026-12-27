@@ -75,17 +75,19 @@ func koboldFields(kobold *KoboldConfig) flatyaml.Fields {
 		"skip_launcher":          flatyaml.Bool(&kobold.SkipLauncher),
 		"no_model":               flatyaml.Bool(&kobold.NoModel),
 		"hide_window":            flatyaml.Bool(&kobold.HideWindow),
+		"wrapper_path":           flatyaml.String(&kobold.WrapperPath),
 		"extra_args":             flatyaml.StringList(&kobold.ExtraArgs),
 	}
 }
 
 func nativeServerFields(server *NativeServerConfig, servesEmbeddings bool) flatyaml.Fields {
 	fields := flatyaml.Fields{
-		"backend_url": flatyaml.String(&server.BackendURL),
-		"binary_path": flatyaml.String(&server.BinaryPath),
-		"data_dir":    flatyaml.String(&server.DataDir),
-		"hide_window": flatyaml.Bool(&server.HideWindow),
-		"extra_args":  flatyaml.StringList(&server.ExtraArgs),
+		"backend_url":  flatyaml.String(&server.BackendURL),
+		"binary_path":  flatyaml.String(&server.BinaryPath),
+		"data_dir":     flatyaml.String(&server.DataDir),
+		"hide_window":  flatyaml.Bool(&server.HideWindow),
+		"wrapper_path": flatyaml.String(&server.WrapperPath),
+		"extra_args":   flatyaml.StringList(&server.ExtraArgs),
 	}
 	if servesEmbeddings {
 		fields["embeddings_backend_url"] = flatyaml.String(&server.EmbeddingsBackendURL).Marking(&server.embeddingsBackendURLSet)

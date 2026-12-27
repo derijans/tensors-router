@@ -47,6 +47,7 @@ func (profiles koboldLaunchProfiles) CurrentLaunchProfile() (kobold.LaunchProfil
 	return kobold.LaunchProfile{
 		InstallationID: installation.ID,
 		BinaryPath:     installation.BinaryPath,
+		WrapperPath:    settings.WrapperPath,
 		ExtraArgs:      settings.ExtraArgs,
 		HideWindow:     settings.HideWindow,
 		Multiuser:      settings.Multiuser,
@@ -70,6 +71,7 @@ func (profiles nativeLaunchProfiles) CurrentLaunchProfile() (native.LaunchProfil
 	return native.LaunchProfile{
 		InstallationID: installation.ID,
 		BinaryPath:     installation.BinaryPath,
+		WrapperPath:    settings.WrapperPath,
 		ExtraArgs:      settings.ExtraArgs,
 		HideWindow:     settings.HideWindow,
 	}, nil

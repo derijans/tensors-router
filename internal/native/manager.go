@@ -279,11 +279,18 @@ func (manager *Manager) spawnLocked(ctx context.Context, filename string, profil
 		_ = closeLogFile(logFile)
 		return err
 	}
-	cmd := launchCommand(profile, args)
+	launch := launchFor(profile, args)
+	cmd, err := launch.Command()
+	if err != nil {
+		revokeAccessKey()
+		_ = closeLogFile(logFile)
+		return err
+	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
-	if err := processcontrol.Start(cmd, processcontrol.Options{HideWindow: profile.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true}); err != nil {
+	endLeftovers, err := launch.Start(cmd, processcontrol.Options{HideWindow: profile.HideWindow, ParentDeathGracePeriod: 10 * time.Second, TerminateWithParent: true})
+	if err != nil {
 		revokeAccessKey()
 		_ = closeLogFile(logFile)
 		return err
@@ -304,6 +311,7 @@ func (manager *Manager) spawnLocked(ctx context.Context, filename string, profil
 
 	go func() {
 		err := cmd.Wait()
+		endLeftovers()
 		endLaunch()
 		revokeAccessKey()
 		manager.exitMu.Lock()
@@ -323,7 +331,7 @@ func (manager *Manager) spawnLocked(ctx context.Context, filename string, profil
 		manager.waitDone = nil
 		manager.exitDone = nil
 		manager.currentFilename = ""
-		return err
+		return launch.Explain(err)
 	}
 
 	return nil

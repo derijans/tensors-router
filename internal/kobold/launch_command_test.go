@@ -7,5 +7,6 @@ func (manager *Manager) launchCommand() *exec.Cmd {
 	if err != nil {
 		panic(err)
 	}
-	return manager.launchCommandFor(profile)
+	command, _ := manager.launchFor(profile).Command()
+	return command
 }

@@ -36,6 +36,7 @@ type Field struct {
 	Applies     Applies
 	Description string
 	normalize   func(value string) (string, error)
+	checkOnNode func(value string) error
 	read        func(cfg config.Config) string
 	write       func(cfg *config.Config, normalized string)
 }

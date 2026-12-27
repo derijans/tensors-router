@@ -28,6 +28,8 @@ func nativeServerFields(section string, backendID string, server func(*config.Co
 			func(cfg *config.Config) *string { return &server(cfg).DataDir }),
 		stringListField(setting("extra_args", AppliesAtBackendStart, "Additional "+backendID+" arguments."),
 			func(cfg *config.Config) *[]string { return &server(cfg).ExtraArgs }),
+		wrapperField(setting("wrapper_path", AppliesAtBackendStart, wrapperDescription(backendID)),
+			func(cfg *config.Config) *string { return &server(cfg).WrapperPath }),
 		booleanField(setting("hide_window", AppliesAtBackendStart, "Hides the "+backendID+" window where the platform supports it."),
 			func(cfg *config.Config) *bool { return &server(cfg).HideWindow }),
 	}

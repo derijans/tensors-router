@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"tensors-router/internal/backendmode"
+	"tensors-router/internal/backendwrapper"
 )
 
 func (cfg Config) CheckFileBackends() error {
@@ -18,6 +19,7 @@ func (cfg Config) CheckManagedBackends() error {
 		validateBackendEndpointUniqueness,
 		validateKoboldProcess,
 		validateNativeServers,
+		validateWrapperPaths,
 	)
 }
 
@@ -29,6 +31,7 @@ func validateFileBackends(cfg *Config) error {
 		validateKoboldBinary,
 		validateKoboldProcess,
 		validateServersOfSplitMode,
+		validateWrapperPaths,
 		validateUpdates,
 	)
 }
@@ -36,6 +39,20 @@ func validateFileBackends(cfg *Config) error {
 func validateBackendMode(cfg *Config) error {
 	if !backendmode.Valid(cfg.Backend.Mode) {
 		return fmt.Errorf("backend.mode must be kobold, llama_sdcpp, or vllm")
+	}
+	return nil
+}
+
+func validateWrapperPaths(cfg *Config) error {
+	for _, server := range []struct{ section, wrapperPath string }{
+		{"kobold", cfg.Kobold.WrapperPath},
+		{"llama", cfg.Llama.WrapperPath},
+		{"sdcpp", cfg.SDCPP.WrapperPath},
+		{"whispercpp", cfg.WhisperCPP.WrapperPath},
+	} {
+		if err := backendwrapper.CheckPath(server.wrapperPath); err != nil {
+			return fmt.Errorf("%s.wrapper_path %w", server.section, err)
+		}
 	}
 	return nil
 }

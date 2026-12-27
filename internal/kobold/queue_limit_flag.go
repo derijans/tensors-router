@@ -16,6 +16,15 @@ const (
 	queueLimitFlagMinimumVersion = "KoboldCpp v1.123.1"
 )
 
+type launchedProgram struct {
+	installation backendlaunch.Installation
+	wrapperPath  string
+}
+
+func (profile LaunchProfile) launchedProgram() launchedProgram {
+	return launchedProgram{installation: profile.Installation(), wrapperPath: profile.WrapperPath}
+}
+
 type unsupportedQueueLimitFlagError struct {
 	err error
 }
@@ -30,7 +39,7 @@ func (unsupported *unsupportedQueueLimitFlagError) Unwrap() error {
 
 func (manager *Manager) queueLimitArguments(profile LaunchProfile) []string {
 	manager.state.Lock()
-	_, rejected := manager.queueLimitFlagRejectedBy[profile.Installation()]
+	_, rejected := manager.queueLimitFlagRejectedBy[profile.launchedProgram()]
 	manager.state.Unlock()
 	flag := queueLimitFlag
 	if rejected {
@@ -39,13 +48,13 @@ func (manager *Manager) queueLimitArguments(profile LaunchProfile) []string {
 	return []string{flag, strconv.Itoa(profile.Multiuser)}
 }
 
-func (manager *Manager) switchToLegacyQueueLimitFlag(installation backendlaunch.Installation) bool {
+func (manager *Manager) switchToLegacyQueueLimitFlag(program launchedProgram) bool {
 	manager.state.Lock()
 	defer manager.state.Unlock()
-	if _, alreadyRejected := manager.queueLimitFlagRejectedBy[installation]; alreadyRejected {
+	if _, alreadyRejected := manager.queueLimitFlagRejectedBy[program]; alreadyRejected {
 		return false
 	}
-	manager.queueLimitFlagRejectedBy[installation] = struct{}{}
+	manager.queueLimitFlagRejectedBy[program] = struct{}{}
 	return true
 }
 

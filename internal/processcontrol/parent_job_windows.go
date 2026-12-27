@@ -9,9 +9,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var parentLifetimeJob = sync.OnceValues(createParentLifetimeJob)
+var parentLifetimeJob = sync.OnceValues(createKillOnCloseJob)
 
-func createParentLifetimeJob() (windows.Handle, error) {
+func createKillOnCloseJob() (windows.Handle, error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return 0, err
@@ -31,6 +31,10 @@ func assignToParentLifetimeJob(pid int) error {
 	if err != nil {
 		return err
 	}
+	return assignToJob(job, pid)
+}
+
+func assignToJob(job windows.Handle, pid int) error {
 	process, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(pid))
 	if err != nil {
 		return err

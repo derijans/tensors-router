@@ -25,26 +25,30 @@ type replacementNode struct {
 	installations *fakeInstallations
 	selections    map[string]*backendlaunch.Selection
 	extraArgs     *atomic.Pointer[[]string]
+	wrapper       *atomic.Pointer[string]
 	saved         atomic.Int32
 }
+
+func (node *replacementNode) wrapperPath() string { return *node.wrapper.Load() }
 
 type nodeLaunchProfiles struct {
 	selection *backendlaunch.Selection
 	extraArgs *atomic.Pointer[[]string]
+	wrapper   *atomic.Pointer[string]
 }
 
 type koboldNodeProfiles nodeLaunchProfiles
 
 func (profiles koboldNodeProfiles) CurrentLaunchProfile() (kobold.LaunchProfile, error) {
 	installation, err := profiles.selection.Current()
-	return kobold.LaunchProfile{InstallationID: installation.ID, BinaryPath: installation.BinaryPath, ExtraArgs: *profiles.extraArgs.Load()}, err
+	return kobold.LaunchProfile{InstallationID: installation.ID, BinaryPath: installation.BinaryPath, WrapperPath: *profiles.wrapper.Load(), ExtraArgs: *profiles.extraArgs.Load()}, err
 }
 
 type nativeNodeProfiles nodeLaunchProfiles
 
 func (profiles nativeNodeProfiles) CurrentLaunchProfile() (native.LaunchProfile, error) {
 	installation, err := profiles.selection.Current()
-	return native.LaunchProfile{InstallationID: installation.ID, BinaryPath: installation.BinaryPath, ExtraArgs: *profiles.extraArgs.Load()}, err
+	return native.LaunchProfile{InstallationID: installation.ID, BinaryPath: installation.BinaryPath, WrapperPath: *profiles.wrapper.Load(), ExtraArgs: *profiles.extraArgs.Load()}, err
 }
 
 func newReplacementNode(t *testing.T, defaultMode string, drainTimeout time.Duration, configs map[string]string, options ...separateLaneOption) *replacementNode {
@@ -62,17 +66,19 @@ func newReplacementNode(t *testing.T, defaultMode string, drainTimeout time.Dura
 		installations: newFakeInstallations(t),
 		selections:    map[string]*backendlaunch.Selection{},
 		extraArgs:     &atomic.Pointer[[]string]{},
+		wrapper:       &atomic.Pointer[string]{},
 	}
 	node.extraArgs.Store(&[]string{})
+	node.wrapper.Store(new(string))
 	sources := map[string]BackendInstallationSource{}
 	for _, kind := range backendkind.All() {
 		node.selections[kind.ID] = backendlaunch.NewSelection(kind.DisplayName)
 		sources[kind.ID] = node.selections[kind.ID]
 	}
 
-	koboldConfig := kobold.ProcessConfig{BackendURL: "http://127.0.0.1:0", ConfigDir: configDir, DataDir: t.TempDir(), LaunchProfiles: koboldNodeProfiles{node.selections[backendIDKoboldCPP], node.extraArgs}}
+	koboldConfig := kobold.ProcessConfig{BackendURL: "http://127.0.0.1:0", ConfigDir: configDir, DataDir: t.TempDir(), LaunchProfiles: koboldNodeProfiles{node.selections[backendIDKoboldCPP], node.extraArgs, node.wrapper}}
 	nativeConfig := func(backendID string) native.ProcessConfig {
-		return native.ProcessConfig{BackendURL: "http://127.0.0.1:0", ConfigDir: configDir, DataDir: t.TempDir(), LaunchProfiles: nativeNodeProfiles{node.selections[backendID], node.extraArgs}}
+		return native.ProcessConfig{BackendURL: "http://127.0.0.1:0", ConfigDir: configDir, DataDir: t.TempDir(), LaunchProfiles: nativeNodeProfiles{node.selections[backendID], node.extraArgs, node.wrapper}}
 	}
 	koboldManager := managerOrFatal(t)(kobold.NewManager(koboldConfig))
 	llamaManager := managerOrFatal(t)(native.NewLlamaManager(nativeConfig(backendIDLlamaServer)))

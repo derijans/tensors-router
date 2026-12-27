@@ -1,11 +1,17 @@
 package backendsettings
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	"tensors-router/internal/config"
 )
+
+func wrapperOnThisSystem(name string) string {
+	return filepath.Join(os.TempDir(), "wrappers", name)
+}
 
 func configWithEverySettingChanged() config.Config {
 	cfg := config.Defaults()
@@ -18,6 +24,7 @@ func configWithEverySettingChanged() config.Config {
 	cfg.Kobold.SkipLauncher = false
 	cfg.Kobold.NoModel = false
 	cfg.Kobold.HideWindow = false
+	cfg.Kobold.WrapperPath = wrapperOnThisSystem("kobold.exe")
 	cfg.Llama = changedServer(cfg.Llama, "http://127.0.0.1:6002", "./state/llama", "--parallel", "2")
 	cfg.SDCPP = changedServer(cfg.SDCPP, "http://127.0.0.1:0", "./state/sdcpp", "--verbose")
 	cfg.WhisperCPP = changedServer(cfg.WhisperCPP, "http://localhost:6004", "./state/whisper", "--language", "auto")
@@ -29,6 +36,7 @@ func changedServer(server config.NativeServerConfig, backendURL string, dataDir 
 	server.DataDir = dataDir
 	server.ExtraArgs = extraArgs
 	server.HideWindow = false
+	server.WrapperPath = wrapperOnThisSystem("server.exe")
 	return server
 }
 

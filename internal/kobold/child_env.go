@@ -2,16 +2,20 @@ package kobold
 
 import (
 	"os"
-	"os/exec"
 	"strings"
+
+	"tensors-router/internal/backendwrapper"
 )
 
 const koboldPasswordVariable = "KCPP_PASSWORD"
 
-func (manager *Manager) launchCommandFor(profile LaunchProfile) *exec.Cmd {
-	command := exec.Command(profile.BinaryPath, manager.launchArgumentsFor(profile)...)
-	command.Env = koboldProcessEnv(os.Environ())
-	return command
+func (manager *Manager) launchFor(profile LaunchProfile) backendwrapper.Launch {
+	return backendwrapper.Launch{
+		WrapperPath: profile.WrapperPath,
+		Program:     profile.BinaryPath,
+		Arguments:   manager.launchArgumentsFor(profile),
+		Environment: koboldProcessEnv(os.Environ()),
+	}
 }
 
 func koboldProcessEnv(parent []string) []string {
