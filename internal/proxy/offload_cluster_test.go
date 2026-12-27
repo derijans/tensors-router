@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ type lendingCluster struct {
 	masterDecisions *recordedDecisions
 	slaveDecisions  *recordedDecisions
 	masterServed    *atomic.Int32
+	masterAnswers   *sync.Mutex
 	releaseSlave    chan struct{}
 	slaveURL        string
 }
@@ -37,8 +39,14 @@ func newLendingCluster(t *testing.T) lendingCluster {
 func newLendingClusterWithMasterAdvertising(t *testing.T, masterAdvertisesURL bool) lendingCluster {
 	t.Helper()
 	var masterServed atomic.Int32
+	var masterAnswers sync.Mutex
 	releaseSlave := make(chan struct{})
-	master, _ := newTestServiceWithConfigContents(t, imageBackendHandler(func() { masterServed.Add(1) }), map[string]string{
+	answerFromMaster := func() {
+		masterServed.Add(1)
+		masterAnswers.Lock()
+		defer masterAnswers.Unlock()
+	}
+	master, _ := newTestServiceWithConfigContents(t, imageBackendHandler(answerFromMaster), map[string]string{
 		"krea11": `{"nomodel":true,"sdmodel":"dream.safetensors"}`,
 	})
 	slave, _ := newTestServiceWithConfigContents(t, imageBackendHandler(func() { <-releaseSlave }), map[string]string{
@@ -93,6 +101,7 @@ func newLendingClusterWithMasterAdvertising(t *testing.T, masterAdvertisesURL bo
 		masterDecisions: masterDecisions,
 		slaveDecisions:  slaveDecisions,
 		masterServed:    &masterServed,
+		masterAnswers:   &masterAnswers,
 		releaseSlave:    releaseSlave,
 		slaveURL:        slaveServer.URL,
 	}
@@ -144,13 +153,21 @@ func postOwnerImage(t *testing.T, slaveURL string) int {
 
 func TestSlaveLendsHeldImageWorkToAnIdleMasterThatDecidesOnEveryEvent(t *testing.T) {
 	lending := newLendingCluster(t)
-	const requests = 4
+	lending.masterAnswers.Lock()
+	returnFirstLentResult := sync.OnceFunc(lending.masterAnswers.Unlock)
+	defer returnFirstLentResult()
+	const lentAtFirst, lentAfterTheFirstReturned = 1, 1
+	requests := lending.slave.scheduler.currentSettings().BackendDepth + lentAtFirst + lentAfterTheFirstReturned
 	codes := make(chan int, requests)
 	for range requests {
 		go func() { codes <- postOwnerImage(t, lending.slaveURL) }()
 	}
 
-	lending.waitForMasterToServe(t, 2)
+	lending.waitForMasterToServe(t, lentAtFirst)
+	lending.waitForSlaveToHold(t, lentAfterTheFirstReturned)
+	lending.waitForSlaveEventsToSettle(t)
+	returnFirstLentResult()
+	lending.waitForMasterToServe(t, lentAtFirst+lentAfterTheFirstReturned)
 	close(lending.releaseSlave)
 	for range requests {
 		if code := <-codes; code != http.StatusOK {
@@ -193,14 +210,41 @@ func TestSlaveLendsToMasterHelperThatHasNoPublicURL(t *testing.T) {
 	}
 }
 
-func (lending lendingCluster) waitForMasterToServe(t *testing.T, want int32) {
-	t.Helper()
+func becomesTrue(condition func() bool) bool {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if lending.masterServed.Load() >= want {
-			return
-		}
 		time.Sleep(5 * time.Millisecond)
+		if condition() {
+			return true
+		}
+	}
+	return false
+}
+
+func (lending lendingCluster) waitForSlaveToHold(t *testing.T, want int) {
+	t.Helper()
+	if !becomesTrue(func() bool { return len(lending.slave.scheduler.imageQueue.HeldSnapshot()) == want }) {
+		t.Fatalf("slave holds %+v, want %d requests", lending.slave.scheduler.imageQueue.HeldSnapshot(), want)
+	}
+}
+
+func (lending lendingCluster) waitForSlaveEventsToSettle(t *testing.T) {
+	t.Helper()
+	reports := lending.slave.scheduler.eventReports
+	settled := func() bool {
+		reports.mu.Lock()
+		defer reports.mu.Unlock()
+		return len(reports.inFlight) == 0
+	}
+	if !becomesTrue(settled) {
+		t.Fatal("the slave never finished reporting its queue events")
+	}
+}
+
+func (lending lendingCluster) waitForMasterToServe(t *testing.T, want int32) {
+	t.Helper()
+	if becomesTrue(func() bool { return lending.masterServed.Load() >= want }) {
+		return
 	}
 	lending.masterDecisions.mu.Lock()
 	lending.slaveDecisions.mu.Lock()

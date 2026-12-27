@@ -180,13 +180,13 @@ func TestAProxyGetsOnlyCheckedNames(t *testing.T) {
 			return
 		}
 		writer.WriteHeader(http.StatusOK)
-		client, _, err := http.NewResponseController(writer).Hijack()
+		client, buffered, err := http.NewResponseController(writer).Hijack()
 		if err != nil {
 			t.Error(err)
 			return
 		}
 		go func() {
-			_, _ = io.Copy(target, client)
+			_, _ = io.Copy(target, buffered)
 			_ = target.Close()
 		}()
 		_, _ = io.Copy(client, target)
