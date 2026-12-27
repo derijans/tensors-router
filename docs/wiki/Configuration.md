@@ -70,7 +70,7 @@ The router can keep its backend settings in the router database instead of this 
 | Switched on | Router database |
 | Switched on, and `backend.force_disable_backend_management: true` | This file |
 
-- **What moves:** `backend.mode`, and `backend_url`, `data_dir`, `extra_args` and `hide_window` of `kobold`, `llama`, `sdcpp` and `whispercpp`, plus `kobold.multiuser`, `kobold.quiet`, `kobold.skip_launcher` and `kobold.no_model`. The router then ignores these values in this file, even when they fail its checks. A value of the wrong type, such as text for `kobold.multiuser`, still stops the router, because the file cannot be read.
+- **What moves:** `backend.mode`, and `backend_url`, `data_dir`, `extra_args`, `wrapper_path` and `hide_window` of `kobold`, `llama`, `sdcpp` and `whispercpp`, plus `kobold.multiuser`, `kobold.quiet`, `kobold.skip_launcher` and `kobold.no_model`. The router then ignores these values in this file, even when they fail its checks. A value of the wrong type, such as text for `kobold.multiuser`, still stops the router, because the file cannot be read.
 - **What stays in this file:** everything else, including `server.bind`, `updates.tuf_repository_url`, `updates.tuf_root_path` and the two management keys.
 - **What is not taken over:** the deprecated `embeddings_backend_url` keys.
 - **Secrets:** the router database can be downloaded, so arguments that carry a secret, such as `--api-key` or `--hf-token`, are refused in stored `extra_args`. Pass them in a file or an environment variable.
@@ -111,6 +111,7 @@ Finished videos are written to `<scratch_dir>/tensors-router-comfy-video`, not h
 | `kobold.skip_launcher` | Boolean | `true` | Skips the native KoboldCpp launcher UI. |
 | `kobold.no_model` | Boolean | `true` | Starts without a model so the router controls model loading. |
 | `kobold.hide_window` | Boolean | `true` | Hides the child process window on supported platforms. |
+| `kobold.wrapper_path` | String | `""` | Full path of a program that is started instead of KoboldCpp, with the same arguments. It gets the path of the real program in `TENSORS_ROUTER_BACKEND_PROGRAM`. On Windows it must be an `.exe`. See [Start a backend through your own program](Backend-Runtimes#start-a-backend-through-your-own-program). |
 | `kobold.extra_args` | List of strings | `[]` | Additional backend arguments. Managed host and port options cannot be overridden. |
 
 ### llama.cpp process
@@ -122,6 +123,7 @@ Finished videos are written to `<scratch_dir>/tensors-router-comfy-video`, not h
 | `llama.binary_path` | Path string | `./bin/llama/llama-server` | `llama-server` executable. |
 | `llama.data_dir` | Path string | `./data/llama` | Working and data directory for the text process. |
 | `llama.hide_window` | Boolean | `true` | Hides the child process window on supported platforms. |
+| `llama.wrapper_path` | String | `""` | Like `kobold.wrapper_path`, for `llama-server`. |
 | `llama.extra_args` | List of strings | `[]` | Additional arguments. Managed host and port options cannot be overridden. |
 
 Every `*_backend_url` and `*.embeddings_backend_url` field above (plus
@@ -144,6 +146,7 @@ least once.
 | `sdcpp.binary_path` | Path string | `./bin/stable-diffusion/build/bin/sd-server` | `sd-server` executable. |
 | `sdcpp.data_dir` | Path string | `./data/sdcpp` | Working and data directory for the image process. |
 | `sdcpp.hide_window` | Boolean | `true` | Hides the child process window on supported platforms. |
+| `sdcpp.wrapper_path` | String | `""` | Like `kobold.wrapper_path`, for `sd-server`. |
 | `sdcpp.extra_args` | List of strings | `[]` | Additional arguments. Managed listen address and port options cannot be overridden. |
 
 ### whisper.cpp process
@@ -154,6 +157,7 @@ least once.
 | `whispercpp.binary_path` | Path string | `./bin/whisper/whisper-server` | `whisper-server` executable. |
 | `whispercpp.data_dir` | Path string | `./data/whispercpp` | Working directory and location of `whisper-server.log`. |
 | `whispercpp.hide_window` | Boolean | `true` | Hides the child process window on supported platforms. |
+| `whispercpp.wrapper_path` | String | `""` | Like `kobold.wrapper_path`, for `whisper-server`. |
 | `whispercpp.extra_args` | List of strings | `[]` | Additional arguments. Router-owned bind, public path, inference path, conversion, and temporary-directory flags are rejected. |
 
 ### vLLM companion

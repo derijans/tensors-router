@@ -46,6 +46,8 @@ The router keeps the verified metadata after every successful check, not only af
 
 - **GitHub limit:** GitHub allows 60 requests per hour for each address without a login, shared by all nodes behind one internet connection. The router sends one request at a time and stops until the time GitHub names when the limit is reached. It has no setting for a GitHub token.
 - **Timer:** official sources are checked every 24 hours, with a random delay of up to one hour. The shortest interval is one hour. A failed check is repeated after an hour. The timer never installs anything.
+- **Links without a SHA-256:** a direct link in the Backends tab may have no SHA-256. The file then has the trust level **Not checked**, and every install needs a confirmation of the link. A link in `config.yaml` always needs one.
+- **Rolling builds:** the ROCm build of KoboldCpp comes from the official release `rolling`, which is not in the signed feed. It needs the same confirmation as every unsigned build, and nothing is installed when the file was replaced after it was shown.
 - **Addresses:** downloads use HTTPS only, also after redirects, with at most five redirects. Loopback, link-local, multicast and unspecified addresses are refused after the name lookup. Private LAN addresses are allowed.
 - **HTTPS proxy:** with `HTTPS_PROXY` set, the router checks the name before it hands it to the proxy. The proxy does its own name lookup, so it then decides which address is reached. Block internal addresses on the proxy if that matters.
 - **Limits:** a file may have at most 8 GiB. A download stops when no data arrives for 60 seconds.

@@ -344,11 +344,11 @@ These routes manage the KoboldCpp, llama.cpp, stable-diffusion.cpp and whisper.c
 | --- | --- | --- |
 | `GET` (the prefix itself) | no | Everything about one node: `node_id`, `connection_encrypted`, `management`, `settings`, and per backend the used binary, running installations, history, source, update status and the latest `operation` |
 | `GET /{backend}/events` | no | History of actions, newest first. `?limit=` from 1 to 200, default 50. Pass `next_before_id` as `?before_id=` for the next page |
-| `GET /{backend}/releases` | yes | Releases and builds to choose from. Asks the signed feed and GitHub |
+| `GET /{backend}/releases` | yes | `releases` with their builds, and `rolling`: builds whose file is replaced in place and that no current release has. Asks the signed feed and GitHub |
 | `POST /management` | yes | `{"action":"enable"}`, `disable` or `import_again`. `import_again` reads `config.yaml` anew |
 | `POST /settings` | yes | `{"values":{"llama.extra_args":"[\"--threads\",\"4\"]"},"apply_now":true}`. Keys, kinds and current values are in `settings`; a list is JSON text |
-| `POST /{backend}/source` | yes | `{"kind":"official","check_interval_hours":24}`, `{"kind":"github","repository_url","asset_pattern","include_prereleases"}` or `{"kind":"link","link_url","link_sha256"}` |
-| `POST /{backend}/check` | yes | Checks the official source for an update and returns `update` |
+| `POST /{backend}/source` | yes | `{"kind":"official","check_interval_hours":24}`, `{"kind":"github","repository_url","asset_pattern","include_prereleases"}` or `{"kind":"link","link_url","link_sha256"}`. `link_sha256` is optional |
+| `POST /{backend}/check` | yes | Checks the official source for an update, or whether the file behind a link changed, and returns `update` |
 | `POST /{backend}/install` | yes | See [Installing](#installing-a-backend); `202` |
 | `PUT /{backend}/upload` | yes | See [Uploading](#uploading-a-backend); `202` |
 | `POST /{backend}/activate` | yes | `{"installation_id"}`; `202` |
@@ -358,6 +358,10 @@ These routes manage the KoboldCpp, llama.cpp, stable-diffusion.cpp and whisper.c
 Unknown JSON fields are refused. A `202` answer contains the started `operation`. Read its progress from the overview: `state` is `running`, `succeeded`, `failed` or `cancelled`, and `step` names the current step. Only one operation runs per backend.
 
 `apply_now` restarts the backends whose settings were sent, after their running requests finish, and answers `202` with `operations`. If KoboldCpp does not start with the new settings, the old values return. llama.cpp, stable-diffusion.cpp and whisper.cpp start only with the next model, so a wrong argument shows up there. If the wait is cancelled or takes longer than `limits.drain_timeout`, the values stay saved and apply at the next backend start. Settings marked `router_restart` always wait for a router restart; `pending_router_restart` lists them.
+
+`wrapper_path` of a backend is the program that is started instead of it, if one is set. An operation can have a `note`, for example when an installed file was used again.
+
+For a link, `update.state` is `not_installed`, `installed_not_in_use`, `up_to_date`, `available` (the file changed) or `unknown_version` (the server does not say).
 
 The overview never contains tokens. In `extra_args`, the value of a secret flag such as `--hf-token` is shown as `(hidden)`.
 
@@ -369,7 +373,11 @@ Send back what the update status or the release list showed:
 {"release_id": "...", "file_name": "...", "sha256": ["..."], "accept_unsigned": true, "activate": true}
 ```
 
-`sha256` holds the SHA-256 of every file that was shown for the build, in the same order. A build that the signed feed does not name needs `sha256` and `accept_unsigned`; otherwise the answer is `409` `unsigned_build_not_confirmed`. For a link source, send only `{"sha256":["<link_sha256>"],"activate":true}`. `activate` also switches to the backend after the install.
+`sha256` holds the SHA-256 of every file that was shown for the build, in the same order. A build that the signed feed does not name needs `sha256` and `accept_unsigned`; otherwise the answer is `409` `unsigned_build_not_confirmed`. `activate` also switches to the backend after the install.
+
+A build with `problem` cannot be installed. A build with `missing_runtime` can: `summary` and `steps` say which libraries the release lacks and what to do about it.
+
+For a link source with a SHA-256, send only `{"sha256":["<link_sha256>"],"activate":true}`. Without one, confirm the link itself: `{"link_url":"<link_url>","accept_unchecked":true,"activate":true}`; otherwise the answer is `409` `unchecked_file_not_confirmed`. A file that is already installed is not installed again.
 
 #### Uploading a backend
 
@@ -396,6 +404,7 @@ curl -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H "Expect: 100-continue" -T
 | `409` | `backend_management_locked` | `backend.force_disable_backend_management` is set on that node |
 | `409` | `backend_management_disabled` | Backend management is off |
 | `409` | `backend_operation_active` | Another operation runs for this backend |
+| `409` | `unsigned_build_not_confirmed`, `unchecked_file_not_confirmed` | The install needs a confirmation |
 | `409` | `backend_source_changed`, `backend_release_gone` | What was shown is no longer current; load it again |
 | `409` | `backend_installation_in_use`, `backend_installation_not_managed`, `backend_files_deleted` | The files cannot be deleted, or are gone |
 | `409` | `config_file_invalid` | `import_again` cannot read `config.yaml` |

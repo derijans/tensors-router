@@ -42,6 +42,8 @@ Installing a backend runs a program on the node, so the routes under `/router/v1
 
 - **Admin token in every profile:** every change needs an admin token, also in `trusted_lan`. The router checks it itself. Reading the overview and the history follows the profile. If the router has no admin token yet, create one on the Security tab.
 - **Rights of `backend.management_dir`:** programs run from this folder, so only the account of the router may write to it. See [Folder for managed backends](Configuration#folder-for-managed-backends).
+- **Wrapper programs:** `wrapper_path` names any program on the node, which then runs instead of the backend. Only an admin can change it. The router checks that it can be started, not what it does, so give write access to that file only to people you trust.
+- **Links without a SHA-256:** whoever controls such a link decides which program is installed. Every install needs a confirmation. See [Direct links](Backend-Runtimes#direct-links).
 - **WebUI:** in `secure`, a logged-in user acts with `router.token`. In `trusted_lan` the WebUI has no login, so it does not lend its own token. The user has to supply an admin token, which the browser sends as `X-Router-Admin-Token`. The WebUI turns it into the bearer token for the router, and neither logs it nor passes it on to backends.
 - **Cluster:** the cluster token lets a master install programs on its slaves. A slave refuses that with `backend.force_disable_backend_management: true` in its `config.yaml`. Slaves cannot manage their master. Use `https` between nodes, otherwise the cluster token can be read on the network.
 

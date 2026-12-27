@@ -161,6 +161,9 @@ During a model load, the router keeps the final 256 KiB of combined backend stdo
 | --- | --- | --- |
 | "a library the program needs is missing or does not fit" | The program was uploaded without its libraries, or a CUDA or ROCm runtime does not fit | Upload the program and its libraries as one archive, or choose another build |
 | "this system cannot start programs of this kind" | The build is made for another kind of Linux, for example glibc on Alpine | Use a build made for this system; see [Managed backends in containers](Deployment#managed-backends-in-containers) |
+| **Needs extra steps** on a build | The release lacks the archive with the CUDA libraries | Choose the build to see the steps; see [Builds that need more files](Backend-Runtimes#builds-that-need-more-files) |
+| "The server does not say whether the file changed" | The server behind a direct link sends no size, `ETag` or date that could be compared | Click **Install from link**. If the file is the same, nothing is added |
+| "the wrapper cannot be started" | The file in `wrapper_path` is missing, not executable, or a script without a usable first line | Correct the file or the path; see [Start a backend through your own program](Backend-Runtimes#start-a-backend-through-your-own-program) |
 | Files changed | A file in the folder of an installed version was changed, added or removed, for example by a virus scanner | Install this version again, or use another one from the history |
 | Deleting files does not finish on Windows | Another program still has a file open | Close it and click **Delete files** again. The router also tries again at its next start |
 | "GitHub allows no further requests from this address until ..." | GitHub allows 60 requests per hour for each address | Wait until the time shown. Installed backends are not affected |
