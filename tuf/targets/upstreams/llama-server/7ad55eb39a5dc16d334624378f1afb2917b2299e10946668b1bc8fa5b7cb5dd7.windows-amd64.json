@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "prerelease_channel": true,
+  "releases": [
+    {
+      "id": "504614522",
+      "tag": "b13843",
+      "published_at": "2026-12-30T22:52:57Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13843-bin-win-cpu-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13843/llama-b13843-bin-win-cpu-x64.zip",
+          "length": 27831956,
+          "sha256": "28866daeadd8508dff816b058c3fbe5767b2851a679dd26b546adf6886b44d43"
+        }
+      ]
+    }
+  ]
+}
