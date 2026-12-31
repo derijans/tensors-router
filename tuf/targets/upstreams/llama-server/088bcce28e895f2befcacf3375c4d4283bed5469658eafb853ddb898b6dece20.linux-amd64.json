@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "prerelease_channel": true,
+  "releases": [
+    {
+      "id": "505722710",
+      "tag": "b13876",
+      "published_at": "2026-12-31T18:47:34Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13876-bin-ubuntu-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13876/llama-b13876-bin-ubuntu-x64.tar.gz",
+          "length": 24930494,
+          "sha256": "c6d9e1fc078b2e0de8321f014c93356b2495ccc4522482e255e5f45b161c4fe5"
+        }
+      ]
+    }
+  ]
+}
