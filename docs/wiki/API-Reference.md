@@ -238,7 +238,7 @@ Standalone and master routers expose administration routes in these groups:
 - `/router/v1/models`
 - `/router/v1/benchmarks` and `/router/v1/benchmarks/run`
 - `/router/v1/site/inventory`
-- `/router/v1/site/nodes/backends/init` and `/router/v1/site/nodes/backends/init/cancel`
+- `/router/v1/site/nodes/backends/profiles`, `/router/v1/site/nodes/backends/init` and `/router/v1/site/nodes/backends/init/cancel`. See [vLLM installation](#vllm-installation)
 - `/router/v1/site/nodes/backends/launch-options`
 - `/router/v1/site/backend-runtimes/...`: backend binaries, their sources and settings. See [Backend runtimes](#backend-runtimes)
 - `/router/v1/site/download/...`
@@ -256,6 +256,45 @@ Standalone and master routers expose administration routes in these groups:
 - `/router/v1/site/security/nodes/{node_id}/...`: tokens and certificates of a slave, managed from the master. See [Security of slave nodes](#security-of-slave-nodes)
 
 `GET /router/v1/site/nodes/backends/launch-options?node_id={node_id}&backend_id=vllm` reports the persisted vLLM launch options for a node. `POST` to the same path with `{"node_id":"...","backend_id":"vllm","options":{"hf_hub_offline":true,"transformers_offline":true,"hf_datasets_offline":true}}` stores the selection and unloads running runtimes so the next load applies it. Both forms are answered by the owning node, and a master forwards them to it over the matching `/router/v1/node/backends/launch-options` route.
+
+### vLLM installation
+
+| Request | Meaning |
+| --- | --- |
+| `GET /router/v1/site/nodes/backends/profiles?node_id={node_id}&backend_id=vllm` | What the node can install |
+| `POST /router/v1/site/nodes/backends/init` with `{"node_id":"...","backend_id":"vllm","profile":"cuda"}` | Starts an install and answers `202` with the job. Without `profile`, `vllm.profile` of the node decides |
+| `POST /router/v1/site/nodes/backends/init/cancel` with `{"node_id":"...","backend_id":"vllm"}` | Cancels the running install |
+
+Both `POST` requests need an admin token in every security profile. Without one they answer `403` `admin_token_required`, or `401` from a `secure` router that has keys. The request cannot carry install settings. Each node uses its own, see [Allowing unverified installs](vLLM#allowing-unverified-installs).
+
+The profiles answer has `node_id`, `backend_id`, `unverified_install_allowed` and a list `profiles`:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `device` | Profile to send as `profile`, and the device it is for |
+| `device_present` | Whether the device was found on the node |
+| `device_unusable` | `true` if vLLM is installed for this device, which was found but cannot be used. Missing otherwise |
+| `trust` | Trust tier: `tuf`, `operator-pinned`, `embedded-default` or `unverified` |
+| `vllm_version` | Version that is installed |
+| `download_bytes`, `installed_bytes`, `available_bytes` | Sizes and free space. A missing field means that it is not known |
+| `recommended` | The profile that `vllm.profile` selects |
+| `blocked_reason` | Why this profile cannot be installed now. Missing when it can |
+
+Errors: `501` `node_update_required` (the router on the node is too old), `501` `companion_update_required` (its vLLM companion is too old), `503` `backend_not_initialized` (no companion on the node), and `502` `backend_initialization_error`, for example after a failed signature check.
+
+`GET /router/v1/site/nodes/state?node_id={node_id}` shows the result in the backend `vllm`:
+
+| Field | Meaning |
+| --- | --- |
+| `lifecycle_state` | `needs_init`, `initializing`, `ready`, `failed`, `unsupported` or `companion_missing` |
+| `install_device` | `cpu`, `cuda` or `rocm`. Missing for signed installs and for installs made by an older version |
+| `install_device_missing` | `true` if that device is not there now |
+| `install_device_unusable` | `true` if the device is there, but PyTorch could not use it when it was last asked. See [Devices](vLLM#devices) |
+| `install_proof` | `serving`: it served a test model. `import`: only the import was checked |
+| `last_install_error` | The last install failed, and the installation in use still works |
+| `manifest_trust`, `runtime_version` | Trust tier and vLLM version of the installation in use |
+
+### Load captures
 
 Load-capture recording is opt-in on each node. The site endpoint merges enabled nodes and accepts repeated `node` parameters plus `status`, `kind`, `backend`, `from`, `to`, `limit`, and `cursor` filters. Summary records expose content hashes instead of local model paths.
 
@@ -357,7 +396,7 @@ These routes manage the KoboldCpp, llama.cpp, stable-diffusion.cpp and whisper.c
 
 Unknown JSON fields are refused. A `202` answer contains the started `operation`. Read its progress from the overview: `state` is `running`, `succeeded`, `failed` or `cancelled`, and `step` names the current step. Only one operation runs per backend.
 
-`apply_now` restarts the backends whose settings were sent, after their running requests finish, and answers `202` with `operations`. If KoboldCpp does not start with the new settings, the old values return. llama.cpp, stable-diffusion.cpp and whisper.cpp start only with the next model, so a wrong argument shows up there. If the wait is cancelled or takes longer than `limits.drain_timeout`, the values stay saved and apply at the next backend start. Settings marked `router_restart` always wait for a router restart; `pending_router_restart` lists them.
+`apply_now` restarts the backends whose settings were sent, after their running requests finish, and answers `202` with `operations`. If KoboldCpp does not start with the new settings, the old values return. llama.cpp, stable-diffusion.cpp and whisper.cpp start only with the next model, so a wrong argument shows up there. If the wait is cancelled or takes longer than `limits.drain_timeout`, the values stay saved and apply at the next backend start. Settings marked `router_restart` always wait for a router restart; `pending_router_restart` lists them. Settings marked `next_install` are the [vLLM install settings](vLLM#allowing-unverified-installs); they apply to the next install and never restart a backend.
 
 `wrapper_path` of a backend is the program that is started instead of it, if one is set. An operation can have a `note`, for example when an installed file was used again.
 

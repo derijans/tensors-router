@@ -8,22 +8,96 @@ Release archives include the companion on Linux amd64, Linux arm64, and macOS ar
 
 Signed profiles may describe NVIDIA CUDA, AMD ROCm, Intel XPU, CPU, and Apple Metal installation methods for x86, AArch64, and Apple Silicon where upstream supports that combination. A profile is published only after its exact wheel, source-build, or OCI method passes import and serving smoke tests on the matching platform or an approved vendor runner.
 
-`profile: auto` chooses the highest-priority compatible accelerated profile, then CPU when no accelerator is detected. If an accelerator is detected but required drivers, SDKs, container engine, compiler, or OS packages are missing, initialization fails with prerequisite guidance. The companion never installs those prerequisites.
+Without a signed profile, vLLM can be installed from public package indexes on Linux. See [Installing vLLM](#installing-vllm). There are no such packages for macOS.
 
-## Initialization
+`profile: auto` chooses the highest-priority compatible accelerated profile, then CPU when no accelerator is detected. If required drivers, SDKs, container engine, compiler, or OS packages are missing, the install fails and names them. The companion never installs those prerequisites.
 
-No runtime is installed during router startup or model loading. An administrator starts initialization from the selected Nodes panel or calls:
+## Installing vLLM
+
+No runtime is installed during router startup or model loading. An administrator installs it from the WebUI:
+
+1. Open the **Nodes** tab, show the backends of the node, and press **Install vLLM**.
+2. Pick a device. The dialog shows for each one whether it was found, the download and installed size, the free space, how far the packages are trusted, and why a device is blocked.
+3. Press **Install vLLM**. The panel shows the progress, and **Cancel** stops it.
+
+If the dialog says that installing from public package indexes is turned off, see [Allowing unverified installs](#allowing-unverified-installs). Today this applies to every platform, because no signed manifest is published yet.
+
+Starting and cancelling an install need an admin token in every security profile, also with `trusted_lan`. See [Who may change backends](Backend-Runtimes#who-may-change-backends).
+
+Once vLLM is installed, the button reads **Change installation**. Use it to switch the device or to install again. The current installation stays in use until the new one is ready. It is deleted once the new one is active and no model uses it, so going back means installing again. If the new install fails or is cancelled, the current one stays, and the panel shows the error.
+
+The same through the API:
 
 ```http
 POST /router/v1/site/nodes/backends/init
 Content-Type: application/json
 
-{"node_id":"local","backend_id":"vllm","profile":"auto"}
+{"node_id":"local","backend_id":"vllm","profile":"cuda"}
 ```
 
-Initialization returns `202 Accepted`. Repeated requests return the active persistent job instead of creating another. Cancellation leaves the previous promoted environment intact. A staged environment is promoted only after artifact verification, import validation, and a serving smoke test.
+The answer is `202 Accepted`. Repeated requests return the active job instead of creating another. An install that was interrupted by a router restart continues afterwards with the settings that apply then. If unverified installs were turned off meanwhile, it stops. See [API Reference](API-Reference#vllm-installation).
 
-The companion resolves its manifest from one of four trust tiers. Each runtime artifact has an exact version, URL, byte size, SHA-256 digest, installation method, compatibility fields, and prerequisites. Release builds embed the platform-matched `uv` 0.12.0 bootstrap; the release workflow verifies the embedded bytes before packaging. Runtime initialization extracts those bytes into the staged environment and uses content-addressed per-profile directories without modifying system Python, `pip`, `PATH`, or user environments. Stable versions are pinned; nightlies and runtime-resolved `latest` packages are rejected everywhere except the `unverified` tier, which pins nothing at all.
+### Devices
+
+The `unverified` tier offers these profiles. All three install into a Python virtual environment managed by `uv`, in and outside containers, and each brings its own Python. No container engine is needed.
+
+| Profile | Platform | Packages | Download | Installed | Needs |
+| --- | --- | --- | --- | --- | --- |
+| `cpu` | Linux amd64, arm64 | vLLM 0.36.0 CPU wheel from GitHub, CPU build of PyTorch | about 1.3 GB | 3.3 GB | glibc 2.39, `libnuma.so.1`; on amd64 a processor with AVX2 or AVX-512 |
+| `cuda` | Linux amd64, arm64 | vLLM from PyPI, built for CUDA 13 | about 4.2 GB | 9.3 GB | glibc 2.28; to run models, an NVIDIA driver R580 or newer |
+| `rocm` | Linux amd64 | vLLM 0.36.0 from `wheels.vllm.ai`, with its own ROCm 10 libraries | about 16.5 GB | 23.4 GB | glibc 2.35; to run models, the amdgpu driver with `/dev/kfd` and `/dev/dri` |
+
+The sizes were measured on amd64. The install needs 10 percent more free space than the installed size, and the router checks that before it downloads anything.
+
+`auto` picks the device that was found, and CPU when there is none. A signed or pinned manifest brings its own profiles, and those need their device to be present.
+
+**A device that is missing:** `cuda` and `rocm` can be installed on a machine without that GPU, for example to prepare an image. vLLM then cannot run models there.
+
+**A device that is found but not usable:** the install is kept, because its packages are fine. Installing again does not help; the machine has to be fixed:
+
+| Device | Check |
+| --- | --- |
+| NVIDIA | The driver is 580 or newer. The router may open `/dev/nvidia*`. In a container, the GPU is passed through together with its driver |
+| AMD | The machine has an AMD GPU that the ROCm build supports: `gfx90a`, `gfx942`, `gfx950`, `gfx1100`, `gfx1101`, `gfx1150`, `gfx1151`, `gfx1200` or `gfx1201`. The router may open `/dev/kfd` and `/dev/dri`, usually through the groups `render` and `video`. `/dev/kfd` can also exist without any AMD GPU, as soon as the driver is loaded |
+
+The panel follows the machine. It looks for the device each time it refreshes, so an added or removed GPU shows up at once. Whether vLLM can use the GPU only PyTorch can tell, and that takes several seconds. The router therefore asks it when vLLM is installed, when the router starts, when the device appears, and when you open the install dialog, at most once a minute. So after fixing a driver or permissions, restart the router or open the dialog. Permissions through a group always need a restart.
+
+### What "not proven to serve" means
+
+The panel states what was checked when vLLM was installed:
+
+- **It served a test model when it was installed.** A signed or pinned profile loads a small model and answers a request before it is used.
+- **Installed, not proven to serve.** The packages of the `unverified` tier have no test model. The router checked that vLLM has the expected version, that it can be imported, and that PyTorch is built for the chosen device. If one of these fails, the install fails. Whether a model runs shows only when you load one.
+
+### Allowing unverified installs
+
+Without a signed or pinned manifest, vLLM is installed only if an administrator allows packages that nothing checks. This is off by default. Whoever controls one of the package sources can then run code on the node.
+
+The settings live in the router database of the node. They take their values from `config.yaml` until they are changed in the WebUI:
+
+1. Turn on backend management for the node in the **Backends** tab. See [Backend Runtimes](Backend-Runtimes).
+2. On the **Nodes** tab press **Install vLLM**, then **Allow or change settings**.
+3. Tick `vllm.allow_unverified_install` and save. It applies to the next install, without a router restart.
+
+While backend management is off or locked on the node, `config.yaml` decides:
+
+```yaml
+vllm:
+  allow_unverified_install: true
+```
+
+Each node of a cluster uses its own settings, also when the install is started on the master.
+
+| Setting | Applies to | Empty means |
+| --- | --- | --- |
+| `vllm.unverified_vllm_version` | `cuda`. With a version other than 0.36.0, `cpu` and `rocm` are blocked, because their file names cannot be derived | 0.36.0 |
+| `vllm.unverified_python_version` | `cpu`, `cuda` | 3.12. `rocm` always uses 3.14 |
+| `vllm.unverified_index_url` | All devices; replaces PyPI, for example with a local mirror | PyPI |
+| `vllm.unverified_extra_index_url` | `cuda` | No additional index |
+
+Leave the additional index empty unless you need one. PyPI already has the CUDA build, and with a PyTorch index such as `https://download.pytorch.org/whl/cu130` the install can fail, because that index also carries an older version of another package.
+
+The database does not store index addresses that contain a user name or password, because it can be downloaded. Such an address can stay in `config.yaml`, where it keeps working until another one is saved.
 
 ### Manifest trust tiers
 
@@ -32,44 +106,27 @@ The companion resolves its manifest from one of four trust tiers. Each runtime a
 | `tuf` | `vllm.tuf_repository_url` is set and `runtimes/vllm/<os>-<arch>.json` is published | Independently signed, expiring, revocable, rollback-protected |
 | `operator-pinned` | `vllm.tuf_repository_url` is empty and `vllm.manifest_sha256` plus `vllm.manifest_size` pin a local `vllm.manifest_path` | Bytes fixed by an operator-supplied digest and length |
 | `embedded-default` | TUF metadata verified but no runtime manifest has been published for this platform | Bytes fixed by the manifest compiled into the release binary |
-| `unverified` | `vllm.allow_unverified_install` is `true` and neither of the above resolved a manifest | None. `uv pip install vllm` runs against PyPI with no artifact list to check bytes against |
+| `unverified` | `vllm.allow_unverified_install` is `true` and none of the above has a manifest | None. The version is fixed, but nothing checks the packages or their dependencies |
 
-The companion falls back to `embedded-default`, and from there to `unverified` if enabled, only after the TUF metadata chain refreshes successfully and the platform's target turns out not to exist. A signature, expiry, rollback, transport, or digest failure is never a reason to fall back: those still fail closed with the previous environment untouched. An operator-pinned manifest never falls back either, because a missing or mismatched pinned file is an error rather than an invitation to install something else. Nothing parsed from a TUF-signed or operator-pinned manifest can ever select the `unverified` tier; it is only reachable through the explicit config flag.
+In the first three tiers each artifact has an exact version, URL, byte size, SHA-256 digest, installation method, compatibility fields, and prerequisites. An environment is used only after artifact verification, import validation, and a serving smoke test. Stable versions are pinned; nightlies are rejected.
 
-As of this writing, no `runtimes/vllm/*` TUF target has been published (it requires an evidence bundle from protected self-hosted GPU runners this deployment does not have) and `internal/vllm/defaults/` ships no embedded manifests, so `tuf` and `embedded-default` both currently fail for every platform. Until one of those is populated, `unverified` is the only tier that can actually install vLLM. Set it deliberately:
+The companion falls back to `embedded-default`, and from there to `unverified` if allowed, only after the TUF metadata chain refreshes successfully and the platform's target turns out not to exist. A signature, expiry, rollback, transport, or digest failure is never a reason to fall back: the install then fails, and the dialog shows the error instead of a choice of devices. An operator-pinned manifest never falls back either. Nothing in a signed or pinned manifest can select the `unverified` tier.
 
-```yaml
-vllm:
-  allow_unverified_install: true
-  # unverified_vllm_version pins the exact release; empty installs latest, which is
-  # unpinned even by version. unverified_python_version defaults to 3.12 when empty.
-  # unverified_extra_index_url reaches a CUDA/ROCm-specific torch wheel index.
-  unverified_vllm_version: "0.34.0"
-  unverified_python_version: "3.12"
-  unverified_extra_index_url: "https://download.pytorch.org/whl/cu130"
-```
+As of this writing, no `runtimes/vllm/*` TUF target has been published (it requires an evidence bundle from protected self-hosted GPU runners) and `internal/vllm/defaults/` ships no embedded manifests. Until one of those is populated, `unverified` is the only tier that can install vLLM.
 
-The active tier is reported as `manifest_trust` on the vLLM state and logged as a warning whenever it is not `tuf`. Publishing a reviewed bundle under `tuf/profile-evidence/` is what moves a platform to the `tuf` tier.
+The tier in use is reported as `manifest_trust` on the vLLM state and logged whenever it is not `tuf`. The Nodes panel marks an unverified install in red. Publishing a reviewed bundle under `tuf/profile-evidence/` is what moves a platform to the `tuf` tier.
 
-### Initializing an unverified install per platform
+### Where the files are
 
-Initialization is the same everywhere: set the options above, open the node in the WebUI, and press **backend needs init**. What differs is whether PyPI can supply a usable build.
+Everything is below `vllm.data_dir`: the environments in `environments`, one folder per install, the interpreters in `python`, and unfinished installs in `staging`. System Python, `pip`, `PATH`, and user environments are not changed. Release builds embed `uv` 0.12.0; the release workflow verifies the embedded bytes before packaging.
 
-| Host | Works | Notes |
-| --- | --- | --- |
-| CUDA | Yes | PyPI vLLM wheels are CUDA 13.0 builds from 0.33.0; the NVIDIA driver must support CUDA 13.0. Point `unverified_extra_index_url` at the matching torch index, for example `https://download.pytorch.org/whl/cu130`. |
-| CPU | Yes for import; serving depends on the release | The published wheels are built for CUDA, so a CPU-only host can install and import but may not serve. |
-| ROCm | **No** | Upstream publishes ROCm 10.0 wheels on `https://wheels.vllm.ai/rocm/<version>/rocm100` (ROCm 7.2 was dropped in 0.34.0), never on PyPI. The router has not tested that index; the OCI route with a ROCm vendor image stays the supported path. |
+An older router cannot read the state files of this version. To go back to an older release, delete `<data_dir>/state/active-environment.json` and install again.
 
-On ROCm the resolver has no good answer. Left on uv's default index strategy it cannot satisfy the dependency graph at all; widened, it silently prefers PyPI's newer **CUDA** torch and produces a complete, importable, entirely unusable stack. The smoke test therefore inspects the resolved torch build and fails with an explanation rather than letting a mismatched install look successful:
+### OCI profiles
 
-```
-this host reports a ROCm accelerator but the resolved torch "2.13.0+cu130" is a CUDA
-build; PyPI publishes only CUDA vLLM wheels, so an unverified install cannot target
-ROCm - use an OCI profile built for ROCm instead
-```
+A signed or pinned manifest can also name a container image. The image is pinned by its immutable `sha256:` ID. This needs a preinstalled Docker or Podman engine where the router runs, which the published router images deliberately do not contain. For ROCm the upstream image is `vllm/vllm-openai-rocm`; `rocm/vllm` is deprecated. OCI is not needed for ROCm: the `rocm` profile above installs without a container engine.
 
-A ROCm deployment needs a vendor image such as `rocm/vllm`, which is the `oci` installation method rather than the unverified PyPI path. Note that an OCI runtime is launched through the local container engine, so the router has to run somewhere a container engine is reachable - the published router images deliberately contain none.
+OCI runtimes run with read-only model mounts, a private socket mount, dropped capabilities, offline model-loading variables, and only the device mappings declared by the signed profile. The companion never installs the engine.
 
 Vendor images that install their interpreter under `/root` cannot run as the host user. For those, set:
 
@@ -80,9 +137,7 @@ vllm:
 
 This drops only the forced host-user mapping. The read-only root filesystem, dropped capabilities, and `no-new-privileges` all still apply. It is off by default because anything the runtime writes then lands as the image's user rather than yours.
 
-OCI profiles additionally pin the imported image by immutable `sha256:` image ID, require a preinstalled Docker or Podman engine, and run with read-only model mounts, a private socket mount, dropped capabilities, offline model-loading variables, and only the device mappings declared by the signed profile. The companion never installs the engine.
-
-Model loading is offline and never installs or downloads packages or models. A vLLM inference request before successful initialization returns `503` with `backend_not_initialized`.
+Model loading is offline and never installs or downloads packages or models. A vLLM inference request before vLLM is installed returns `503` with `backend_not_initialized`.
 
 ## Launch options
 

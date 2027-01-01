@@ -38,6 +38,8 @@ In `trusted_lan` mode, the tab asks for an admin token before it creates, delete
 
 The Backends tab shows for each node which KoboldCpp, llama.cpp, stable-diffusion.cpp and whisper.cpp binary is used, its version, its source and how far it is trusted. After an admin turned backend management on, it installs updates and uploaded builds, switches between versions, goes back to earlier ones, and edits the backend settings. A dot on the tab shows that an update is available. See [Backend Runtimes](Backend-Runtimes).
 
+vLLM is installed on the **Nodes** tab: show the backends of a node and press **Install vLLM**. The dialog lists CPU, CUDA and ROCm with their sizes and says which device was found. Afterwards the panel shows what is installed and whether it was proven to serve. See [Installing vLLM](vLLM#installing-vllm).
+
 ## Backend WebUI interfaces
 
 The WebUIs tab can expose the native interface supplied by the selected backend. These interfaces can be used for backend tests or as the regular interactive frontend while requests continue through the router.

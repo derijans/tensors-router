@@ -39,7 +39,7 @@ See [Run topologies](https://github.com/derijans/tensors-router/wiki/Run-Topolog
 
 - [KoboldCpp](https://github.com/LostRuins/koboldcpp) provides a single managed process for supported text, image, embedding, voice, and music routes.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) with [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) provides separate text and image processes that load independently.
-- [vLLM](https://vllm.ai/) uses a separate resident companion with lazy generation, pooling, and speech runtimes. Runtime installation is explicit, isolated, signed-manifest-driven, and available only in supported Linux and Apple Silicon releases.
+- [vLLM](https://vllm.ai/) uses a separate resident companion with lazy generation, pooling, and speech runtimes. An administrator installs it from the WebUI for CPU, CUDA or ROCm into an isolated environment. Packages without a signature need a separate permission. Available in the Linux and Apple Silicon releases.
 
 See [Backends](https://github.com/derijans/tensors-router/wiki/Backends) for supported routes, configuration mapping, and process behavior.
 

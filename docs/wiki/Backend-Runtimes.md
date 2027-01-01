@@ -1,6 +1,6 @@
 # Backend Runtimes
 
-The **Backends** tab of the WebUI installs, updates and switches KoboldCpp, llama.cpp, stable-diffusion.cpp and whisper.cpp while the router runs. You can go back to an earlier version at any time. vLLM is not part of it and keeps its controls on the Nodes tab.
+The **Backends** tab of the WebUI installs, updates and switches KoboldCpp, llama.cpp, stable-diffusion.cpp and whisper.cpp while the router runs. You can go back to an earlier version at any time. vLLM is installed on the **Nodes** tab, see [vLLM](vLLM#installing-vllm). Its install settings can be changed there once management is turned on here.
 
 It is off until an admin turns it on. Until then, everything works as described in [Backends](Backends#downloads-and-updates).
 
@@ -144,6 +144,8 @@ The setting is also a key in `config.yaml`, for example `llama.wrapper_path`. Wh
 Addresses, data folders and the default backend mode under **General settings** need a router restart. The tab says so.
 
 Arguments that would open a backend to the network (`--host`, `--port` and similar) and arguments that contain a secret (`--api-key`, `--hf-token`) are refused. See [Configuration](Configuration#backend-settings-in-the-database).
+
+The vLLM install settings, such as `vllm.allow_unverified_install`, are stored with the other settings and are changed on the **Nodes** tab: **Install vLLM**, then **Install settings**.
 
 ## Turn it off
 

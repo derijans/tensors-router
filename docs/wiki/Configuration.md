@@ -71,8 +71,9 @@ The router can keep its backend settings in the router database instead of this 
 | Switched on, and `backend.force_disable_backend_management: true` | This file |
 
 - **What moves:** `backend.mode`, and `backend_url`, `data_dir`, `extra_args`, `wrapper_path` and `hide_window` of `kobold`, `llama`, `sdcpp` and `whispercpp`, plus `kobold.multiuser`, `kobold.quiet`, `kobold.skip_launcher` and `kobold.no_model`. The router then ignores these values in this file, even when they fail its checks. A value of the wrong type, such as text for `kobold.multiuser`, still stops the router, because the file cannot be read.
-- **What stays in this file:** everything else, including `server.bind`, `updates.tuf_repository_url`, `updates.tuf_root_path` and the two management keys.
-- **What is not taken over:** the deprecated `embeddings_backend_url` keys.
+- **vLLM:** `vllm.allow_unverified_install` and the four `vllm.unverified_*` options move too. They apply at the next vLLM install and need no router restart. On a node where management was already on before these settings existed, this file decides until they are saved in the WebUI.
+- **What stays in this file:** everything else, including `server.bind`, the other `vllm` keys, `updates.tuf_repository_url`, `updates.tuf_root_path` and the two management keys.
+- **What is not taken over:** the deprecated `embeddings_backend_url` keys, and a vLLM package index address that contains a user name or password. That address keeps working from this file until another one is saved in the WebUI.
 - **Secrets:** the router database can be downloaded, so arguments that carry a secret, such as `--api-key` or `--hf-token`, are refused in stored `extra_args`. Pass them in a file or an environment variable.
 - **Sources:** the first time management is switched on, the `updates.*` sources are imported. A direct URL becomes a link, the default repository becomes the official source, and any other GitHub repository stays one. A URL with a query or credentials, a repository outside GitHub and a file pattern for an official repository are left out. The official source is used instead.
 - **Updates at start:** `updates.enabled` installs backends only while the settings come from this file. `tensors-router download` refuses to run when they come from the database.
@@ -165,18 +166,18 @@ least once.
 | Field | Type or options | Example or default | Description |
 | --- | --- | --- | --- |
 | `vllm.binary_location` | Empty or executable path | Empty | Companion executable. Empty searches beside the router executable on supported platforms. |
-| `vllm.data_dir` | Path string | `./data/vllm` | Persistent jobs, content-addressed environments, staging, bounded logs, and private runtime sockets. |
-| `vllm.profile` | `auto` or signed profile ID | `auto` | Runtime profile requested by explicit initialization. |
+| `vllm.data_dir` | Path string | `./data/vllm` | Persistent jobs, one folder per installed environment, their Python interpreters, staging, bounded logs, and private runtime sockets. |
+| `vllm.profile` | `auto`, `cpu`, `cuda`, `rocm`, or signed profile ID | `auto` | Profile that is installed when a request names none. The WebUI recommends it and lets you choose another. |
 | `vllm.manifest_path` | TUF target path, local file path, or empty | platform-specific | Signed runtime-manifest target inside the configured TUF repository. With `tuf_repository_url` empty it is a local file authorized by the pin below. Ignored when neither a repository nor a pin is configured. |
 | `vllm.tuf_repository_url` | HTTPS URL ending in `/metadata`, or empty | Built-in project metadata repository | Metadata endpoint authorizing runtime manifests and their exact artifacts. Empty selects the operator-pinned or unverified tier instead. |
 | `vllm.tuf_root_path` | Empty or file path | Empty | Optional trusted root override. Empty uses the root embedded in the companion. |
-| `vllm.manifest_sha256` | Empty or 64-character hex digest | Empty | Authorizes a local `manifest_path`. Required with `manifest_size` when `tuf_repository_url` is empty and `allow_unverified_install` is false. Rejected alongside a TUF repository. |
+| `vllm.manifest_sha256` | Empty or 64-character hex digest | Empty | Authorizes a local `manifest_path`. Needed with `manifest_size` to use your own manifest file while `tuf_repository_url` is empty. Rejected alongside a TUF repository. |
 | `vllm.manifest_size` | `0` or positive byte count | `0` | Exact byte length of the operator-pinned manifest. Paired with `manifest_sha256`. |
-| `vllm.allow_unverified_install` | Boolean | `false` | Installs vLLM from PyPI with no manifest and no digest pinning when no authorized manifest resolves. A real reduction in supply-chain integrity; reports the `unverified` trust tier in state, logs, and the WebUI. |
-| `vllm.unverified_vllm_version` | Empty or exact version | Empty | Pins `vllm==<version>` for an unverified install. Empty installs whatever resolves as latest, which is unpinned even by version. Only valid with `allow_unverified_install`. |
-| `vllm.unverified_python_version` | Empty or version request | Empty (`3.12`) | Interpreter uv provisions for the unverified environment. A request such as `3.12` resolves to a specific patch release. |
-| `vllm.unverified_index_url` | Empty or HTTPS URL | Empty | Replaces the default package index for an unverified install. |
-| `vllm.unverified_extra_index_url` | Empty or HTTPS URL | Empty | Additional index, most commonly an accelerator-specific torch wheel index. Left on uv's default index strategy, so a named index is preferred rather than silently outranked. |
+| `vllm.allow_unverified_install` | Boolean | `false` | Allows installing vLLM from public package indexes when no signed, embedded or pinned manifest exists. Nothing checks those packages, so this lowers supply-chain security. The state, the logs and the WebUI then report the `unverified` trust tier. |
+| `vllm.unverified_vllm_version` | Empty or exact version | Empty (`0.36.0`) | vLLM version for `cuda`. `cpu` and `rocm` support 0.36.0 only and are blocked when another version is set. |
+| `vllm.unverified_python_version` | Empty or version request | Empty (`3.12`) | Python version for `cpu` and `cuda`. `3.12` resolves to a specific patch release. `rocm` always uses 3.14. |
+| `vllm.unverified_index_url` | Empty or HTTP(S) URL | Empty | Package index used instead of PyPI, for every device. |
+| `vllm.unverified_extra_index_url` | Empty or HTTP(S) URL | Empty | Additional package index, for `cuda` only. Not needed for the CUDA build from PyPI. uv prefers a package from this index over PyPI, which can make the install fail. |
 | `vllm.oci_run_as_image_user` | Boolean | `false` | Runs an OCI runtime as the image's own user instead of the host user, for vendor images that install their interpreter under `/root`. Drops only that mapping; the read-only root filesystem, dropped capabilities, and `no-new-privileges` still apply. |
 | `vllm.dynamic_lora_enabled` | Boolean | `false` | Separately enables administrator-only dynamic LoRA operations. |
 | `vllm.eep_enabled` | Boolean | `false` | Separately enables administrator-only Elastic Expert Parallelism operations. |

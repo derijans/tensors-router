@@ -94,7 +94,9 @@ Set two absolute host paths:
 
 Each stack creates a named `/data` volume. It contains downloader state and SQLite data, analytics, WebUI certificates and state, cluster registry, recipes, benchmarks, and model asset indexes. Back up this volume separately from the host folders.
 
-The vLLM Compose overlay adds a separate persistent volume at `/data/vllm` for initialization jobs and content-addressed environments. Model snapshots remain on the independently mounted `/models` path. It defaults shared memory to `4gb`; set `TENSORS_ROUTER_VLLM_SHM_SIZE` when a validated profile needs a different limit. Back up `/data/vllm`; initialization cancellation and failed staging preserve the previously promoted environment.
+The vLLM Compose overlay adds a separate persistent volume at `/data/vllm` for install jobs and installed environments. Model snapshots remain on the independently mounted `/models` path. It defaults shared memory to `4gb`; set `TENSORS_ROUTER_VLLM_SHM_SIZE` when a validated profile needs a different limit.
+
+The volume needs free space for the installed vLLM plus 10 percent: about 3.6 GB for CPU, 10.2 GB for CUDA and 25.8 GB for ROCm. When you change the installation, the old one stays until the new one is ready, so plan for both.
 
 Prepare a WebUI host layout before deployment:
 
@@ -163,7 +165,9 @@ docker compose -f deploy/compose.base.yaml -f deploy/compose.vllm-rocm.yaml --pr
 docker compose -f deploy/compose.base.yaml -f deploy/compose.vllm.yaml -f deploy/compose.intel.yaml --profile node up -d router-node
 ```
 
-The CUDA and ROCm overlays include user-space runtime and math libraries but no kernel drivers, compiler SDK, Python, PyTorch, or vLLM installation. The vLLM initialization job installs its signed-profile-selected Python stack in the persistent `/data/vllm` volume. Compatible host drivers and container device integration remain required. `compose.nvidia.yaml` and `compose.amd.yaml` remain available as deprecated device-only compatibility overlays.
+The CUDA and ROCm overlays include user-space runtime and math libraries but no kernel drivers, compiler SDK, Python, PyTorch, or vLLM installation. vLLM is installed from the WebUI into the persistent `/data/vllm` volume, see [Installing vLLM](vLLM#installing-vllm). Compatible host drivers and container device integration remain required.
+
+The plain vLLM images (`vllm-node`, `vllm-webui`) can hold all three vLLM installs, because the CUDA and ROCm packages bring their own GPU libraries. For a GPU they only need access to the device: combine `compose.vllm.yaml` with `compose.nvidia.yaml` or `compose.amd.yaml`. The `-cuda` and `-rocm` images are needed for other backends that use the GPU. For those, the two device-only overlays are deprecated.
 
 Every published tag has an image override variable:
 
