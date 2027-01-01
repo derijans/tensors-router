@@ -4,28 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
+	"runtime"
 )
 
-const UnverifiedProfileID = "unverified-pypi"
+const legacyUnverifiedProfileID = "unverified-pypi"
 
-// UnverifiedManifestSource synthesizes a single-profile manifest that installs vLLM
-// directly from PyPI, with uv resolving dependencies normally instead of installing a
-// pinned artifact set. It exists because no runtime manifest has ever been published to
-// TUF and no embedded default is shipped yet, so without it there is no way to install
-// vLLM at all.
-//
-// This is not an authorization boundary: nothing here is digest-pinned, and
-// ValidateManifest never accepts install_method "pypi" from parsed bytes, so no
-// TUF-signed or operator-pinned manifest can reach this install path. It is only ever
-// selected when an operator explicitly opts in (vllm.allow_unverified_install: true),
-// and it always reports ManifestTrustUnverified so the loss of integrity verification
-// is visible in state, logs, and the WebUI rather than silent.
 type UnverifiedManifestSource struct {
-	// VLLMVersion pins `vllm==<version>`. Empty installs whatever `uv pip install
-	// vllm` resolves as latest, which is inherently unpinned even by version.
-	VLLMVersion   string
-	PythonVersion string
+	Settings        InstallSettings
+	OperatingSystem string
+	Architecture    string
 }
 
 func (source UnverifiedManifestSource) ManifestTrust() ManifestTrust {
@@ -33,28 +20,32 @@ func (source UnverifiedManifestSource) ManifestTrust() ManifestTrust {
 }
 
 func (source UnverifiedManifestSource) Load(context.Context) (Manifest, string, error) {
-	pythonVersion := strings.TrimSpace(source.PythonVersion)
-	if pythonVersion == "" {
-		pythonVersion = "3.12"
+	settings := source.Settings.normalized()
+	if err := settings.validate(); err != nil {
+		return Manifest{}, "", err
 	}
-	vllmVersion := strings.TrimSpace(source.VLLMVersion)
-	release := vllmVersion
-	if release == "" {
-		release = "latest"
+	operatingSystem := valueOrDefault(source.OperatingSystem, runtime.GOOS)
+	architecture := valueOrDefault(source.Architecture, runtime.GOARCH)
+	profiles := packageProfiles(settings, operatingSystem, architecture)
+	if len(profiles) == 0 {
+		return Manifest{}, "", fmt.Errorf("no vLLM packages are available for %s/%s", operatingSystem, architecture)
 	}
-	profile := Profile{
-		ID:               UnverifiedProfileID,
-		VLLMVersion:      vllmVersion,
-		PythonVersion:    pythonVersion,
-		InstallMethod:    "pypi",
-		OperatingSystems: []string{"linux", "darwin"},
-		Architectures:    []string{"amd64", "arm64"},
-		Devices:          []string{"cpu", "cuda", "rocm"},
+	manifest := Manifest{SchemaVersion: 1, Release: valueOrDefault(settings.VLLMVersion, SupportedVLLMVersion), Profiles: profiles}
+	digest, err := packageManifestDigest(manifest)
+	return manifest, digest, err
+}
+
+func packageManifestDigest(manifest Manifest) (string, error) {
+	packages := make([]*packageInstall, 0, len(manifest.Profiles))
+	for _, profile := range manifest.Profiles {
+		packages = append(packages, profile.packages)
 	}
-	manifest := Manifest{SchemaVersion: 1, Release: release, Profiles: []Profile{profile}}
-	content, err := json.Marshal(manifest)
+	content, err := json.Marshal(struct {
+		Manifest Manifest
+		Packages []*packageInstall
+	}{manifest, packages})
 	if err != nil {
-		return Manifest{}, "", fmt.Errorf("synthesize unverified vLLM manifest: %w", err)
+		return "", fmt.Errorf("identify unverified vLLM packages: %w", err)
 	}
-	return manifest, sha256Hex(content), nil
+	return sha256Hex(content), nil
 }

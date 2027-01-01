@@ -24,9 +24,13 @@ func (manager *Manager) StartInitialization(_ context.Context, request InitReque
 		return job, nil
 	}
 	manager.mu.Unlock()
-	requestedProfile := strings.TrimSpace(request.Profile)
+	requestedProfile := currentProfileRequest(request.Profile)
 	if requestedProfile == "" {
-		requestedProfile = manager.options.DefaultProfile
+		requestedProfile = currentProfileRequest(manager.options.DefaultProfile)
+	}
+	settings := manager.options.InstallSettings
+	if request.Settings != nil {
+		settings = *request.Settings
 	}
 	now := manager.now().UTC()
 	job := InitializationJob{
@@ -58,23 +62,21 @@ func (manager *Manager) StartInitialization(_ context.Context, request InitReque
 	manager.mu.Unlock()
 	go func() {
 		defer manager.workers.Done()
-		manager.prepareInitialization(jobContext, job.JobID, requestedProfile)
+		manager.prepareInitialization(jobContext, job.JobID, requestedProfile, settings)
 	}()
 	return job, nil
 }
 
-func (manager *Manager) prepareInitialization(ctx context.Context, jobID string, requestedProfile string) {
+func (manager *Manager) prepareInitialization(ctx context.Context, jobID string, requestedProfile string, settings InstallSettings) {
 	if err := manager.updateJob(jobID, "authorizing_manifest", 0); err != nil {
 		return
 	}
-	manifest, manifestDigest, manifestTrust, err := ResolveManifest(ctx, manager.options.ManifestSource)
+	manifest, manifestDigest, manifestTrust, err := manager.resolveManifest(ctx, settings)
 	if err != nil {
-		manager.finishJobFromContext(jobID, ctx, err)
+		manager.finishJobFromContext(jobID, ctx, explainMissingManifest(err, settings))
 		return
 	}
-	if manifestTrust != ManifestTrustTUF {
-		log.Printf("vLLM manifest is not TUF-authorized: trust tier %s; artifacts remain pinned by the manifest digest %s", manifestTrust, manifestDigest)
-	}
+	logManifestTrust(manifestTrust, manifestDigest)
 	if err := manager.updateJob(jobID, "detecting_prerequisites", 0); err != nil {
 		return
 	}
@@ -88,11 +90,14 @@ func (manager *Manager) prepareInitialization(ctx context.Context, jobID string,
 		manager.finishJobFromContext(jobID, ctx, err)
 		return
 	}
-	if profile.InstallMethod == "pypi" {
-		// The synthesized profile advertises every device because it is built before
-		// detection runs. Narrow it to what this host actually has, so the smoke test
-		// can tell a matching accelerator stack from a mismatched one.
-		profile.Devices = append([]string{}, detection.Devices...)
+	profile = profile.onHost(detection)
+	if reason := packageBlockedReason(profile, detection); reason != "" {
+		manager.finishJob(jobID, JobFailed, "failed", fmt.Errorf("vLLM for %s cannot be installed here: %s", profile.ID, reason))
+		return
+	}
+	if err := manager.checkInstallSpace(profile); err != nil {
+		manager.finishJob(jobID, JobFailed, "failed", err)
+		return
 	}
 	totalBytes, err := profileArtifactBytes(profile)
 	if err != nil {
@@ -116,7 +121,17 @@ func (manager *Manager) prepareInitialization(ctx context.Context, jobID string,
 		return
 	}
 	manager.mu.Unlock()
-	manager.executeInitialization(ctx, jobID, profile, manifestDigest)
+	manager.executeInitialization(ctx, jobID, profile, manifestDigest, manifestTrust)
+}
+
+func logManifestTrust(trust ManifestTrust, digest string) {
+	switch trust {
+	case ManifestTrustTUF:
+	case ManifestTrustUnverified:
+		log.Printf("vLLM install is unverified: trust tier %s; packages are not checked against any pinned digest", trust)
+	default:
+		log.Printf("vLLM manifest is not TUF-authorized: trust tier %s; artifacts remain pinned by the manifest digest %s", trust, digest)
+	}
 }
 
 func (manager *Manager) CancelInitialization(context.Context) (InitializationJob, error) {
@@ -142,7 +157,7 @@ func (manager *Manager) CancelInitialization(context.Context) (InitializationJob
 	return manager.job, nil
 }
 
-func (manager *Manager) executeInitialization(ctx context.Context, jobID string, profile Profile, manifestDigest string) {
+func (manager *Manager) executeInitialization(ctx context.Context, jobID string, profile Profile, manifestDigest string, manifestTrust ManifestTrust) {
 	environmentID, err := environmentID(profile, manifestDigest)
 	if err != nil {
 		manager.finishJob(jobID, JobFailed, "failed", err)
@@ -191,6 +206,11 @@ func (manager *Manager) executeInitialization(ctx context.Context, jobID string,
 		manager.finishJobFromContext(jobID, ctx, err)
 		return
 	}
+	deviceUnusable := profile.expectsDevice() && !manager.options.SmokeTester.DeviceUsable(ctx, profile.ID, environmentStage)
+	if err := ctx.Err(); err != nil {
+		manager.finishJobFromContext(jobID, ctx, err)
+		return
+	}
 	containerEngine, err := installedContainerEngine(profile, environmentStage)
 	if err != nil {
 		manager.finishJob(jobID, JobFailed, "failed", err)
@@ -204,12 +224,31 @@ func (manager *Manager) executeInitialization(ctx context.Context, jobID string,
 	if err := manager.updateJob(jobID, "promoting", -1); err != nil {
 		return
 	}
-	finalPath := filepath.Join(manager.dataDir, "environments", environmentID)
+	finalPath := manager.newEnvironmentPath(environmentID)
+	defer manager.removeUnusedEnvironments()
+	defer manager.leaseEnvironment(finalPath)()
 	if err := promoteEnvironment(environmentStage, finalPath); err != nil {
 		manager.finishJob(jobID, JobFailed, "failed", err)
 		return
 	}
-	active := activeEnvironment{ProfileID: profile.ID, VLLMVersion: profile.VLLMVersion, ManifestSHA256: manifestDigest, Path: finalPath, InstallMethod: profile.InstallMethod, OCIImage: profile.OCIImage, ContainerEngine: containerEngine, Devices: append([]string{}, profile.Devices...)}
+	active := activeEnvironment{
+		ProfileID:       profile.ID,
+		VLLMVersion:     profile.VLLMVersion,
+		ManifestSHA256:  manifestDigest,
+		Path:            finalPath,
+		InstallMethod:   profile.InstallMethod,
+		OCIImage:        profile.OCIImage,
+		ContainerEngine: containerEngine,
+		Devices:         append([]string{}, profile.Devices...),
+		InstallJobID:    jobID,
+		ManifestTrust:   string(manifestTrust),
+		Proof:           installProofFor(profile.InstallMethod),
+	}
+	if profile.installsPackages() {
+		active.Device = profile.packages.Device
+		active.DeviceMissing = profile.packages.deviceMissing
+		active.DeviceUnusable = deviceUnusable
+	}
 	if err := validateActiveEnvironment(manager.dataDir, active); err != nil {
 		manager.finishJob(jobID, JobFailed, "failed", fmt.Errorf("validate promoted vLLM environment: %w", err))
 		return
@@ -234,6 +273,7 @@ func (manager *Manager) executeInitialization(ctx context.Context, jobID string,
 		return
 	}
 	manager.active = active
+	manager.deviceCheck.finishedAt = manager.now()
 	manager.job.State = JobCompleted
 	manager.job.Phase = "completed"
 	manager.job.CompletedBytes = manager.job.TotalBytes
@@ -356,7 +396,7 @@ func (manager *Manager) resumeInitialization() {
 	manager.workers.Add(1)
 	go func() {
 		defer manager.workers.Done()
-		manager.prepareInitialization(ctx, job.JobID, job.SelectedProfile)
+		manager.prepareInitialization(ctx, job.JobID, job.SelectedProfile, manager.options.InstallSettings)
 	}()
 }
 

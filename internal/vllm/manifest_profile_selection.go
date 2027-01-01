@@ -7,7 +7,7 @@ import (
 )
 
 func SelectProfile(manifest Manifest, requested string, detection Detection) (Profile, error) {
-	requested = strings.TrimSpace(requested)
+	requested = currentProfileRequest(requested)
 	if requested != "" && requested != "auto" {
 		return selectRequestedProfile(manifest, requested, detection)
 	}
@@ -25,17 +25,32 @@ func SelectProfile(manifest Manifest, requested string, detection Detection) (Pr
 	return candidates[0], nil
 }
 
+func currentProfileRequest(requested string) string {
+	requested = strings.TrimSpace(requested)
+	if requested == legacyUnverifiedProfileID {
+		return "auto"
+	}
+	return requested
+}
+
 func selectRequestedProfile(manifest Manifest, requested string, detection Detection) (Profile, error) {
 	for _, profile := range manifest.Profiles {
 		if profile.ID != requested {
 			continue
 		}
-		if reason := incompatibleReason(profile, detection); reason != "" {
+		if reason := requestedProfileRefusal(profile, detection); reason != "" {
 			return Profile{}, fmt.Errorf("vLLM profile %q is not compatible: %s", requested, reason)
 		}
 		return profile, nil
 	}
 	return Profile{}, fmt.Errorf("vLLM profile %q is not present in authorized manifest", requested)
+}
+
+func requestedProfileRefusal(profile Profile, detection Detection) string {
+	if profile.installsPackages() {
+		return unsupportedPlatformReason(profile, detection)
+	}
+	return incompatibleReason(profile, detection)
 }
 
 func autoProfileCandidates(manifest Manifest, detection Detection, accelerators []string) ([]Profile, []string) {

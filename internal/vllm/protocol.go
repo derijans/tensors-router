@@ -15,6 +15,9 @@ import (
 const (
 	ProtocolVersion   = 1
 	maximumFrameBytes = 8 << 20
+
+	capabilityInstallSettings = "install_settings"
+	capabilityInstallProfiles = "install_profiles"
 )
 
 type protocolRequest struct {
@@ -81,6 +84,12 @@ func dispatchWorkerRequest(ctx context.Context, service Service, request protoco
 		return Handshake{Protocol: ProtocolVersion, Capabilities: workerCapabilities(), State: service.State(ctx)}, nil
 	case "state":
 		return service.State(ctx), nil
+	case "profiles":
+		var value InstallSettings
+		if err := decodePayload(request.Payload, &value); err != nil {
+			return nil, err
+		}
+		return service.InstallProfiles(ctx, value)
 	case "initialize":
 		var value InitRequest
 		if err := decodePayload(request.Payload, &value); err != nil {
@@ -127,7 +136,7 @@ func dispatchWorkerRequest(ctx context.Context, service Service, request protoco
 }
 
 func workerCapabilities() []string {
-	capabilities := []string{"persistent_jobs", "atomic_environments", "generation", "pooling", "speech", "unix_socket"}
+	capabilities := []string{"persistent_jobs", "atomic_environments", "generation", "pooling", "speech", "unix_socket", capabilityInstallSettings, capabilityInstallProfiles}
 	if embeddedUVAvailable() {
 		capabilities = append(capabilities, "embedded_uv")
 	}

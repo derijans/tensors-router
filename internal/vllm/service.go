@@ -4,6 +4,7 @@ import "context"
 
 type Service interface {
 	State(context.Context) State
+	InstallProfiles(context.Context, InstallSettings) ([]InstallProfile, error)
 	StartInitialization(context.Context, InitRequest) (InitializationJob, error)
 	CancelInitialization(context.Context) (InitializationJob, error)
 	Load(context.Context, RuntimeLoadRequest) (RuntimeStatus, error)

@@ -65,7 +65,13 @@ func validateActiveEnvironment(dataDir string, active activeEnvironment) error {
 			return fmt.Errorf("active vLLM device is invalid")
 		}
 	}
-	return validateActiveEnvironmentMarker(dataDir, active)
+	if err := validateActiveEnvironmentMarker(dataDir, active); err != nil {
+		return err
+	}
+	if active.InstallMethod != "oci" && !interpreterExists(active.Path) {
+		return fmt.Errorf("active vLLM environment has no usable Python interpreter")
+	}
+	return nil
 }
 
 func validateActiveEnvironmentIdentity(active activeEnvironment) error {

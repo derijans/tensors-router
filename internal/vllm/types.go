@@ -30,6 +30,11 @@ type State struct {
 	InitializationTotalBytes int64         `json:"initialization_total_bytes,omitempty"`
 	ManifestTrust            string        `json:"manifest_trust,omitempty"`
 	LaunchOptions            LaunchOptions `json:"launch_options"`
+	InstallDevice            string        `json:"install_device,omitempty"`
+	InstallDeviceMissing     bool          `json:"install_device_missing,omitempty"`
+	InstallDeviceUnusable    bool          `json:"install_device_unusable,omitempty"`
+	InstallProof             string        `json:"install_proof,omitempty"`
+	LastInstallError         string        `json:"last_install_error,omitempty"`
 	Error                    string        `json:"error,omitempty"`
 	Retryable                bool          `json:"retryable,omitempty"`
 }
@@ -72,7 +77,8 @@ type InitializationJob struct {
 }
 
 type InitRequest struct {
-	Profile string `json:"profile,omitempty"`
+	Profile  string           `json:"profile,omitempty"`
+	Settings *InstallSettings `json:"settings,omitempty"`
 }
 
 type RuntimeKind string
@@ -104,6 +110,7 @@ type Detection struct {
 	Architecture  string          `json:"architecture"`
 	Devices       []string        `json:"devices"`
 	Prerequisites map[string]bool `json:"prerequisites"`
+	Host          HostFacts       `json:"-"`
 }
 
 type Manifest struct {
@@ -125,6 +132,7 @@ type Profile struct {
 	Devices          []string          `json:"devices"`
 	Prerequisites    []Prerequisite    `json:"prerequisites,omitempty"`
 	Artifacts        []Artifact        `json:"artifacts"`
+	packages         *packageInstall
 }
 
 type Prerequisite struct {

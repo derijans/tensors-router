@@ -83,8 +83,6 @@ func validateWorkerConfig(configuration vllm.ClientConfig) error {
 		if configuration.ManifestSize <= 0 || configuration.ManifestSHA256 == "" {
 			return fmt.Errorf("worker requires --manifest-size and --manifest-sha256 when --manifest is set without --tuf-repository-url")
 		}
-	case !configuration.AllowUnverifiedInstall:
-		return fmt.Errorf("worker requires --tuf-repository-url, --manifest with --manifest-size and --manifest-sha256, or --allow-unverified-install")
 	}
 	return nil
 }

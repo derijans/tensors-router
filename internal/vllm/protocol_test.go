@@ -16,6 +16,10 @@ func (service *protocolTestService) State(context.Context) State {
 	return State{LifecycleState: LifecycleNeedsInit}
 }
 
+func (*protocolTestService) InstallProfiles(context.Context, InstallSettings) ([]InstallProfile, error) {
+	return []InstallProfile{}, nil
+}
+
 func (*protocolTestService) StartInitialization(context.Context, InitRequest) (InitializationJob, error) {
 	return InitializationJob{JobID: "job", BackendID: BackendID, State: JobRunning}, nil
 }

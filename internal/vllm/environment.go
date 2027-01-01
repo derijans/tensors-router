@@ -71,10 +71,6 @@ func (detector SystemDetector) Detect(ctx context.Context) (Detection, error) {
 	if architecture == "" {
 		architecture = runtime.GOARCH
 	}
-	deviceExists := detector.deviceExists
-	if deviceExists == nil {
-		deviceExists = regularOrDeviceExists
-	}
 	intelDetected := detector.intelGPUDetected
 	if intelDetected == nil {
 		intelDetected = intelGPUDetected
@@ -89,17 +85,20 @@ func (detector SystemDetector) Detect(ctx context.Context) (Detection, error) {
 		detection.Devices = append([]string{"metal"}, detection.Devices...)
 		detection.Prerequisites["metal"] = true
 	}
-	if deviceExists("/dev/nvidiactl") {
+	if detector.DevicePresent("cuda") {
 		detection.Devices = append([]string{"cuda"}, detection.Devices...)
 		detection.Prerequisites["nvidia_driver"] = commandSucceeds(ctx, "nvidia-smi", "-L")
 	}
-	if deviceExists("/dev/kfd") {
+	if detector.DevicePresent("rocm") {
 		detection.Devices = append([]string{"rocm"}, detection.Devices...)
 		detection.Prerequisites["rocm_driver"] = commandSucceeds(ctx, "rocminfo") || commandSucceeds(ctx, "amd-smi", "list") || commandSucceeds(ctx, "rocm-smi", "--showid")
 	}
 	if intelDetected() {
 		detection.Devices = append([]string{"xpu"}, detection.Devices...)
 		detection.Prerequisites["intel_gpu"] = commandSucceeds(ctx, "xpu-smi", "discovery") || commandSucceeds(ctx, "sycl-ls")
+	}
+	if operatingSystem == "linux" {
+		detection.Host = linuxHostFacts(ctx, architecture)
 	}
 	detection.Prerequisites["container_engine"] = executableExists("docker") || executableExists("podman")
 	detection.Prerequisites["compiler"] = executableExists("cc") || executableExists("clang") || executableExists("gcc")

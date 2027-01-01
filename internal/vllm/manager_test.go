@@ -88,12 +88,31 @@ func (installer *controlledInstaller) Install(ctx context.Context, _ Profile, _ 
 			return ctx.Err()
 		}
 	}
-	return os.WriteFile(filepath.Join(environmentPath, "python"), []byte("runtime"), 0o700)
+	pythonPath := environmentPythonPath(environmentPath)
+	if err := os.MkdirAll(filepath.Dir(pythonPath), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(pythonPath, []byte("runtime"), 0o700)
 }
 
+func (detector *staticDetector) DevicePresent(device string) bool {
+	return containsFold(detector.detection.Devices, device)
+}
+
+type usableDevice struct{}
+
+func (usableDevice) DeviceUsable(context.Context, string, string) bool { return true }
+
 type controlledSmokeTester struct {
-	err   error
-	calls atomic.Int32
+	err            error
+	calls          atomic.Int32
+	deviceUnusable atomic.Bool
+	deviceChecks   atomic.Int32
+}
+
+func (tester *controlledSmokeTester) DeviceUsable(context.Context, string, string) bool {
+	tester.deviceChecks.Add(1)
+	return !tester.deviceUnusable.Load()
 }
 
 func (tester *controlledSmokeTester) Test(context.Context, Profile, string) error {
@@ -102,6 +121,7 @@ func (tester *controlledSmokeTester) Test(context.Context, Profile, string) erro
 }
 
 type blockingSmokeTester struct {
+	usableDevice
 	started chan struct{}
 }
 
@@ -112,6 +132,7 @@ func (tester *blockingSmokeTester) Test(ctx context.Context, _ Profile, _ string
 }
 
 type stubbornSmokeTester struct {
+	usableDevice
 	started  chan struct{}
 	release  chan struct{}
 	finished chan struct{}

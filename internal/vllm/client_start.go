@@ -27,6 +27,8 @@ func StartClient(ctx context.Context, binaryPath string, configuration ClientCon
 		return nil, err
 	}
 	client.state = handshake.State
+	client.capabilities = handshake.Capabilities
+	client.startSettings = configuration.InstallSettings()
 	return client, nil
 }
 

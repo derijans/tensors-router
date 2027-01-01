@@ -19,6 +19,8 @@ type runtimeProcess struct {
 	child  RuntimeChild
 	logs   *boundedLog
 	config RuntimeLoadRequest
+
+	releaseEnvironment func()
 }
 
 func (manager *Manager) Load(ctx context.Context, request RuntimeLoadRequest) (RuntimeStatus, error) {
@@ -44,7 +46,14 @@ func (manager *Manager) Load(ctx context.Context, request RuntimeLoadRequest) (R
 		return status, nil
 	}
 	active := manager.active
+	releaseEnvironment := manager.leaseEnvironmentLocked(active.Path)
 	manager.mu.Unlock()
+	runtimeOwnsEnvironment := false
+	defer func() {
+		if !runtimeOwnsEnvironment {
+			releaseEnvironment()
+		}
+	}()
 	if staleSocketPath != "" {
 		_ = os.Remove(staleSocketPath)
 	}
@@ -88,6 +97,8 @@ func (manager *Manager) Load(ctx context.Context, request RuntimeLoadRequest) (R
 		child:  child,
 		logs:   logs,
 		config: request,
+
+		releaseEnvironment: releaseEnvironment,
 	}
 	manager.mu.Lock()
 	if manager.closed || manager.runtimes[request.Kind] != nil {
@@ -98,6 +109,7 @@ func (manager *Manager) Load(ctx context.Context, request RuntimeLoadRequest) (R
 		return RuntimeStatus{}, fmt.Errorf("vLLM %s runtime load conflict", request.Kind)
 	}
 	manager.runtimes[request.Kind] = process
+	runtimeOwnsEnvironment = true
 	manager.mu.Unlock()
 	go manager.watchRuntime(request.Kind, process)
 	readyStatus, err := manager.waitForRuntimeSocket(ctx, request.Kind, process)
@@ -149,7 +161,7 @@ func runtimeLaunchCommand(active activeEnvironment, configuration VLLMModelConfi
 		if err != nil {
 			return "", nil, nil, err
 		}
-		environment := isolatedRuntimeEnvironmentWithOptions(active.Path, configuration.Snapshot.Path, launchOptions)
+		environment := packageRuntimeEnvironment(active.InstallMethod, active.ProfileID, isolatedRuntimeEnvironmentWithOptions(active.Path, configuration.Snapshot.Path, launchOptions))
 		if dynamicLoRA {
 			environment = append(environment, "VLLM_ALLOW_RUNTIME_LORA_UPDATING=True")
 		}
@@ -383,6 +395,7 @@ func (manager *Manager) Close() error {
 		return nil
 	}
 	manager.closed = true
+	manager.stopBackground()
 	if manager.worker != nil {
 		manager.worker.cancel()
 		manager.worker = nil
@@ -431,6 +444,8 @@ func (manager *Manager) Close() error {
 
 func (manager *Manager) watchRuntime(kind RuntimeKind, process *runtimeProcess) {
 	err := process.child.Wait()
+	process.releaseEnvironment()
+	manager.removeUnusedEnvironmentsInBackground()
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	if manager.runtimes[kind] != process {

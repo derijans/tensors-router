@@ -1,70 +1,81 @@
-//go:build vllm_embedded_uv
+//go:build vllm_embedded_uv && !windows
 
 package vllm
 
 import (
 	"context"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestUnverifiedInstallationInvokesUVWithoutPinningOrOfflineFlags(t *testing.T) {
-	directory := t.TempDir()
-	environmentPath := filepath.Join(directory, "environment")
-	if err := ensurePrivateDirectory(environmentPath); err != nil {
-		t.Fatal(err)
-	}
-	profile := Profile{ID: UnverifiedProfileID, VLLMVersion: "0.6.3", PythonVersion: "3.12", InstallMethod: "pypi"}
-	runner := &recordingCommandRunner{}
-	installer := UVEnvironmentInstaller{Runner: runner, IndexURL: "https://download.pytorch.org/whl/cu124", ExtraIndexURL: "https://pypi.org/simple"}
-	if err := installer.Install(context.Background(), profile, map[string]string{}, environmentPath, func(string) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	if len(runner.commands) != 2 {
-		t.Fatalf("expected exactly two commands (venv, pip install), got %d: %#v", len(runner.commands), runner.commands)
-	}
-	venvArguments := strings.Join(runner.commands[0].arguments, " ")
-	if !strings.Contains(venvArguments, "venv --python 3.12") {
-		t.Fatalf("expected uv venv with the pinned Python version, got: %s", venvArguments)
-	}
-	if !strings.Contains(venvArguments, "--allow-existing") {
-		t.Fatalf("expected uv venv to tolerate the pre-created environment directory, got: %s", venvArguments)
-	}
-	installArguments := strings.Join(runner.commands[1].arguments, " ")
-	if !strings.Contains(installArguments, "vllm==0.6.3") {
-		t.Fatalf("expected the pinned vLLM version in the install command, got: %s", installArguments)
-	}
-	if !strings.Contains(installArguments, "--index-url https://download.pytorch.org/whl/cu124") || !strings.Contains(installArguments, "--extra-index-url https://pypi.org/simple") {
-		t.Fatalf("expected configured index URLs to be passed through, got: %s", installArguments)
-	}
-	for _, forbidden := range []string{"--offline", "--no-index", "--no-deps", "--find-links"} {
-		if strings.Contains(installArguments, forbidden) {
-			t.Fatalf("unverified install must resolve dependencies online, but found %q in: %s", forbidden, installArguments)
-		}
-	}
-	for _, command := range runner.commands {
-		environment := strings.Join(command.environment, "\n")
-		if strings.Contains(environment, "UV_OFFLINE=1") || strings.Contains(environment, "PIP_NO_INDEX=1") {
-			t.Fatalf("unverified install environment must not be offline-restricted: %#v", command.environment)
-		}
-	}
+type linkingUVRunner struct {
+	commands []recordedCommand
 }
 
-func TestUnverifiedInstallationWithoutPinnedVersionInstallsLatest(t *testing.T) {
-	directory := t.TempDir()
-	environmentPath := filepath.Join(directory, "environment")
-	if err := ensurePrivateDirectory(environmentPath); err != nil {
-		t.Fatal(err)
+func (runner *linkingUVRunner) Run(_ context.Context, name string, arguments []string, environment []string, _ string, _ io.Writer) error {
+	runner.commands = append(runner.commands, recordedCommand{name: name, arguments: arguments, environment: environment})
+	if arguments[0] != "venv" {
+		return nil
 	}
-	profile := Profile{ID: UnverifiedProfileID, PythonVersion: "3.12", InstallMethod: "pypi"}
-	runner := &recordingCommandRunner{}
-	installer := UVEnvironmentInstaller{Runner: runner}
-	if err := installer.Install(context.Background(), profile, map[string]string{}, environmentPath, func(string) error { return nil }); err != nil {
-		t.Fatal(err)
+	pythonRuntimes := environmentVariable(environment, "UV_PYTHON_INSTALL_DIR")
+	if pythonRuntimes == "" {
+		pythonRuntimes = filepath.Join(environmentVariable(environment, "HOME"), ".local", "share", "uv", "python")
 	}
-	installArguments := runner.commands[1].arguments
-	if installArguments[len(installArguments)-1] != "vllm" {
-		t.Fatalf("expected the final argument to be a bare \"vllm\" spec when no version is pinned, got: %v", installArguments)
+	return installPythonTheWayUVDoes(pythonRuntimes, arguments[len(arguments)-1])
+}
+
+func installPythonTheWayUVDoes(pythonRuntimes string, environmentPath string) error {
+	patchRelease := filepath.Join(pythonRuntimes, "cpython-3.12.13")
+	minorRelease := filepath.Join(pythonRuntimes, "cpython-3.12")
+	if err := os.MkdirAll(patchRelease, 0o700); err != nil {
+		return err
+	}
+	if err := os.Symlink(patchRelease, minorRelease); err != nil {
+		return err
+	}
+	return linkStagedInterpreter(environmentPath, filepath.Join(minorRelease, "bin", "python3.12"))
+}
+
+func environmentVariable(environment []string, name string) string {
+	for _, variable := range environment {
+		if value, found := strings.CutPrefix(variable, name+"="); found {
+			return value
+		}
+	}
+	return ""
+}
+
+func TestDownloadedInterpreterSurvivesPromotionThroughTheManager(t *testing.T) {
+	harness := newPackageManagerHarness(t)
+	runner := &linkingUVRunner{}
+	harness.manager.options.Installer = UVEnvironmentInstaller{Runner: runner, DataDir: harness.options.DataDir}
+	if state := harness.install(t, InitRequest{Profile: "cuda"}); state.LifecycleState != LifecycleReady {
+		t.Fatalf("install failed: %#v", state)
+	}
+	active := harness.activePath()
+	if !interpreterExists(active) {
+		t.Fatal("the promoted environment has no working interpreter")
+	}
+	for _, leftover := range []string{"uv-cache", "tmp"} {
+		if _, err := os.Stat(filepath.Join(active, leftover)); !os.IsNotExist(err) {
+			t.Errorf("%s was promoted with the environment", leftover)
+		}
+	}
+	if staged, err := os.ReadDir(filepath.Join(harness.options.DataDir, "staging")); err != nil || len(staged) != 0 {
+		t.Fatalf("staging was not cleared: %v %v", staged, err)
+	}
+	if len(runner.commands) != 2 {
+		t.Fatalf("expected venv and pip install, got %#v", runner.commands)
+	}
+	for _, command := range runner.commands {
+		if environmentVariable(command.environment, "UV_OFFLINE") != "" || environmentVariable(command.environment, "UV_NO_CONFIG") != "1" {
+			t.Fatalf("unexpected uv environment %v", command.environment)
+		}
+		if !strings.HasPrefix(environmentVariable(command.environment, "TMPDIR"), filepath.Join(harness.options.DataDir, "staging")) {
+			t.Fatal("uv would build in the small system temporary folder")
+		}
 	}
 }

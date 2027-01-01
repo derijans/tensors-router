@@ -39,6 +39,16 @@ type ClientConfig struct {
 	OCIRunAsImageUser         bool
 }
 
+func (configuration ClientConfig) InstallSettings() InstallSettings {
+	return InstallSettings{
+		AllowUnverified: configuration.AllowUnverifiedInstall,
+		VLLMVersion:     configuration.UnverifiedVLLMVersion,
+		PythonVersion:   configuration.UnverifiedPythonVersion,
+		IndexURL:        configuration.UnverifiedIndexURL,
+		ExtraIndexURL:   configuration.UnverifiedExtraIndexURL,
+	}
+}
+
 type Client struct {
 	command   *exec.Cmd
 	input     io.WriteCloser
@@ -51,6 +61,9 @@ type Client struct {
 	closeOnce sync.Once
 	logs      *boundedLog
 	state     State
+
+	capabilities  []string
+	startSettings InstallSettings
 }
 
 var _ Service = (*Client)(nil)
@@ -73,8 +86,12 @@ func (client *Client) State(ctx context.Context) State {
 }
 
 func (client *Client) StartInitialization(ctx context.Context, request InitRequest) (InitializationJob, error) {
+	request, err := client.withUnderstoodSettings(request)
+	if err != nil {
+		return InitializationJob{}, err
+	}
 	var job InitializationJob
-	err := client.call(ctx, "initialize", request, &job)
+	err = client.call(ctx, "initialize", request, &job)
 	return job, err
 }
 

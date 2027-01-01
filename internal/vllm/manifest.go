@@ -88,6 +88,9 @@ func (source FallbackManifestSource) Resolve(ctx context.Context) (Manifest, str
 		return Manifest{}, "", ManifestTrustUnknown, err
 	}
 	fallbackManifest, fallbackDigest, fallbackTrust, fallbackErr := ResolveManifest(ctx, source.Fallback)
+	if fallbackErr != nil && !errors.Is(fallbackErr, ErrManifestNotPublished) {
+		return Manifest{}, "", ManifestTrustUnknown, fmt.Errorf("fallback vLLM manifest is unusable: %w", fallbackErr)
+	}
 	if fallbackErr != nil {
 		return Manifest{}, "", ManifestTrustUnknown, fmt.Errorf("%w; no fallback manifest is available: %v", err, fallbackErr)
 	}
@@ -195,12 +198,19 @@ func profileHasPrerequisite(profile Profile, id string) bool {
 	return false
 }
 
-func incompatibleReason(profile Profile, detection Detection) string {
+func unsupportedPlatformReason(profile Profile, detection Detection) string {
 	if !containsFold(profile.OperatingSystems, detection.OS) {
 		return "operating system " + detection.OS + " is unsupported"
 	}
 	if !containsFold(profile.Architectures, detection.Architecture) {
 		return "architecture " + detection.Architecture + " is unsupported"
+	}
+	return ""
+}
+
+func incompatibleReason(profile Profile, detection Detection) string {
+	if reason := unsupportedPlatformReason(profile, detection); reason != "" {
+		return reason
 	}
 	if !intersectsFold(profile.Devices, detection.Devices) {
 		return "detected device is unsupported"

@@ -84,6 +84,9 @@ func runProfileCheck(arguments []string, output io.Writer) error {
 	defer ticker.Stop()
 	for {
 		state := manager.State(checkContext)
+		if state.LastInstallError != "" {
+			return fmt.Errorf("profile validation failed: %s", state.LastInstallError)
+		}
 		switch state.LifecycleState {
 		case vllm.LifecycleReady:
 			return json.NewEncoder(output).Encode(profileCheckResult{

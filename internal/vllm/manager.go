@@ -12,6 +12,7 @@ import (
 
 type Detector interface {
 	Detect(context.Context) (Detection, error)
+	DevicePresent(device string) bool
 }
 
 type ArtifactDownloader interface {
@@ -24,6 +25,7 @@ type EnvironmentInstaller interface {
 
 type SmokeTester interface {
 	Test(context.Context, Profile, string) error
+	DeviceUsable(ctx context.Context, profileID string, environmentPath string) bool
 }
 
 type ManagerOptions struct {
@@ -41,10 +43,14 @@ type ManagerOptions struct {
 	AllowDynamicLoRA          bool
 	OCIRunAsImageUser         bool
 	DisableRecovery           bool
+	InstallSettings           InstallSettings
+	AvailableSpace            AvailableSpace
+	UnverifiedPackages        func(InstallSettings) ManifestSource
 }
 
 type Manager struct {
 	mu            sync.Mutex
+	manifestMu    sync.Mutex
 	options       ManagerOptions
 	dataDir       string
 	job           InitializationJob
@@ -57,6 +63,11 @@ type Manager struct {
 	now           func() time.Time
 	jobWriter     func(string, any, os.FileMode) error
 	launchOptions LaunchOptions
+
+	environmentLeases map[string]int
+	deviceCheck       deviceCheck
+	background        context.Context
+	stopBackground    context.CancelFunc
 }
 
 type initializationWorker struct {
@@ -73,6 +84,20 @@ type activeEnvironment struct {
 	OCIImage        string   `json:"oci_image,omitempty"`
 	ContainerEngine string   `json:"container_engine,omitempty"`
 	Devices         []string `json:"devices,omitempty"`
+	InstallJobID    string   `json:"install_job_id,omitempty"`
+	ManifestTrust   string   `json:"manifest_trust,omitempty"`
+	Device          string   `json:"device,omitempty"`
+	DeviceMissing   bool     `json:"device_missing,omitempty"`
+	DeviceUnusable  bool     `json:"device_unusable,omitempty"`
+	Proof           string   `json:"proof,omitempty"`
+}
+
+func (active activeEnvironment) installedByJob(jobID string) bool {
+	return active.InstallJobID == "" || active.InstallJobID == jobID
+}
+
+func (active activeEnvironment) proof() string {
+	return valueOrDefault(active.Proof, installProofFor(active.InstallMethod))
 }
 
 type environmentMarker struct {
@@ -105,6 +130,7 @@ func NewManager(options ManagerOptions) (*Manager, error) {
 			return nil, err
 		}
 	}
+	background, stopBackground := context.WithCancel(context.Background())
 	manager := &Manager{
 		options:   options,
 		dataDir:   dataDir,
@@ -112,6 +138,10 @@ func NewManager(options ManagerOptions) (*Manager, error) {
 		closeWait: 10 * time.Second,
 		now:       time.Now,
 		jobWriter: writeJSONAtomic,
+
+		environmentLeases: map[string]int{},
+		background:        background,
+		stopBackground:    stopBackground,
 	}
 	if manager.options.DefaultProfile == "" {
 		manager.options.DefaultProfile = "auto"
@@ -119,46 +149,17 @@ func NewManager(options ManagerOptions) (*Manager, error) {
 	if manager.options.RuntimeLauncher == nil {
 		manager.options.RuntimeLauncher = ExecRuntimeLauncher{}
 	}
+	if manager.options.UnverifiedPackages == nil {
+		manager.options.UnverifiedPackages = unverifiedPackagesForThisHost
+	}
 	if err := manager.loadPersistentState(); err != nil {
+		stopBackground()
 		return nil, err
 	}
+	manager.checkDeviceAtStart()
 	if !options.DisableRecovery && (manager.job.State == JobQueued || manager.job.State == JobRunning) {
 		manager.resumeInitialization()
 	}
+	manager.removeUnusedEnvironmentsInBackground()
 	return manager, nil
-}
-
-func (manager *Manager) State(context.Context) State {
-	manager.mu.Lock()
-	defer manager.mu.Unlock()
-	state := State{LifecycleState: LifecycleNeedsInit}
-	if manager.active.Path != "" {
-		state.LifecycleState = LifecycleReady
-		state.SelectedProfile = manager.active.ProfileID
-		state.RuntimeVersion = manager.active.VLLMVersion
-	}
-	if manager.job.JobID == "" {
-		return state
-	}
-	state.SelectedProfile = manager.job.SelectedProfile
-	state.DetectedProfile = manager.job.DetectedProfile
-	state.InitializationJobID = manager.job.JobID
-	state.InitializationPhase = manager.job.Phase
-	state.ManifestTrust = manager.job.ManifestTrust
-	state.LaunchOptions = manager.launchOptions
-	state.InitializationBytes = manager.job.CompletedBytes
-	state.InitializationTotalBytes = manager.job.TotalBytes
-	state.Error = manager.job.Error
-	state.Retryable = manager.job.Retryable
-	switch manager.job.State {
-	case JobQueued, JobRunning:
-		state.LifecycleState = LifecycleInitializing
-	case JobFailed:
-		state.LifecycleState = LifecycleFailed
-	case JobCompleted:
-		if manager.active.Path == "" {
-			state.LifecycleState = LifecycleNeedsInit
-		}
-	}
-	return state
 }

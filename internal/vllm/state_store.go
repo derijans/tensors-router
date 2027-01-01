@@ -32,7 +32,7 @@ func (manager *Manager) loadPersistentState() error {
 		return nil
 	}
 	if manager.job.State == JobQueued || manager.job.State == JobRunning {
-		if manager.job.ManifestSHA256 != "" && equalSHA256(manager.job.ManifestSHA256, manager.active.ManifestSHA256) && manager.job.SelectedProfile == manager.active.ProfileID {
+		if manager.job.ManifestSHA256 != "" && equalSHA256(manager.job.ManifestSHA256, manager.active.ManifestSHA256) && manager.job.SelectedProfile == manager.active.ProfileID && manager.active.installedByJob(manager.job.JobID) {
 			manager.job.State = JobCompleted
 			manager.job.Phase = "completed"
 			manager.job.CompletedBytes = manager.job.TotalBytes
@@ -83,21 +83,6 @@ func ensurePrivateDirectory(path string) error {
 		return fmt.Errorf("%q must be a real directory", path)
 	}
 	return os.Chmod(path, 0o700)
-}
-
-func promoteEnvironment(stagePath string, finalPath string) error {
-	if info, err := os.Lstat(finalPath); err == nil {
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("vLLM environment destination is unsafe")
-		}
-		return nil
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	if err := os.Rename(stagePath, finalPath); err != nil {
-		return fmt.Errorf("atomically promote vLLM environment: %w", err)
-	}
-	return syncDirectory(filepath.Dir(finalPath))
 }
 
 func writeJSONAtomic(path string, value any, mode os.FileMode) error {

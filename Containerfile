@@ -68,7 +68,7 @@ STOPSIGNAL SIGTERM
 FROM ubuntu:24.04@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c538ea AS runtime-vllm
 RUN apt-get update \
     && apt-get dist-upgrade --yes \
-    && apt-get install --yes --no-install-recommends ca-certificates libgomp1 tzdata ffmpeg \
+    && apt-get install --yes --no-install-recommends ca-certificates libgomp1 libnuma1 tzdata ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && { getent group video >/dev/null || groupadd --system video; } \
     && { getent group render >/dev/null || groupadd --system render; } \
@@ -84,7 +84,7 @@ ARG CUDA_CUDART_PACKAGE_VERSION=12.9.79-1
 ARG CUDA_CUBLAS_PACKAGE_VERSION=12.9.2.10-1
 RUN apt-get update \
     && apt-get dist-upgrade --yes \
-    && apt-get install --yes --no-install-recommends ca-certificates curl gnupg libgomp1 tzdata ffmpeg \
+    && apt-get install --yes --no-install-recommends ca-certificates curl gnupg libgomp1 libnuma1 tzdata ffmpeg \
     && case "$TARGETARCH" in \
          amd64) cuda_architecture=x86_64 ;; \
          arm64) cuda_architecture=sbsa ;; \
@@ -124,7 +124,7 @@ ARG ROCM_PACKAGE_VERSION=7.2.4.70204-93~24.04
 ARG ROCM_INFO_PACKAGE_VERSION=1.0.0.70204-93~24.04
 RUN apt-get update \
     && apt-get dist-upgrade --yes \
-    && apt-get install --yes --no-install-recommends ca-certificates curl gnupg libgomp1 tzdata ffmpeg \
+    && apt-get install --yes --no-install-recommends ca-certificates curl gnupg libgomp1 libnuma1 tzdata ffmpeg \
     && install -d -m 0755 /etc/apt/keyrings \
     && curl --fail --location --silent --show-error https://repo.radeon.com/rocm/rocm.gpg.key \
        -o /tmp/rocm.gpg.key \

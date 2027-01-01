@@ -5,9 +5,11 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 
 	"tensors-router/internal/backendrelease"
 	"tensors-router/internal/buildinfo"
+	"tensors-router/internal/diskspace"
 	"tensors-router/internal/vllm"
 )
 
@@ -46,47 +48,44 @@ func run(arguments []string, input io.Reader, output io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// An operator-pinned manifest is authoritative: a missing or mismatched file is an
-	// error, never a reason to install something else. The TUF tier falls back to the
-	// embedded default, and only that, when the metadata chain verified but no runtime
-	// manifest has been published; an explicit --allow-unverified-install extends that
-	// chain one step further, to installing vLLM unpinned from PyPI. Nothing here lets
-	// a TUF-signed or operator-pinned manifest itself select an unverified install --
-	// only this flag can.
-	var unverifiedSource vllm.ManifestSource
-	if configuration.AllowUnverifiedInstall {
-		unverifiedSource = vllm.UnverifiedManifestSource{VLLMVersion: configuration.UnverifiedVLLMVersion, PythonVersion: configuration.UnverifiedPythonVersion}
-	}
-	var manifestSource vllm.ManifestSource
-	switch {
-	case configuration.TUFRepositoryURL != "":
-		manifestSource = vllm.FallbackManifestSource{
-			Primary:  vllm.TUFManifestSource{RepositoryURL: configuration.TUFRepositoryURL, TrustedRootPath: configuration.TUFRootPath, TrustedRoot: backendrelease.TrustedRoot(), TargetPath: configuration.ManifestPath, CacheDir: configuration.DataDir + "/tuf"},
-			Fallback: vllm.FallbackManifestSource{Primary: vllm.EmbeddedManifestSource{}, Fallback: unverifiedSource},
-		}
-	case configuration.ManifestPath != "":
-		manifestSource = vllm.AuthorizedManifestFile{Path: configuration.ManifestPath, Authorization: vllm.ArtifactAuthorization{Length: configuration.ManifestSize, SHA256: configuration.ManifestSHA256}}
-	default:
-		manifestSource = unverifiedSource
+	dataDir, err := filepath.Abs(configuration.DataDir)
+	if err != nil {
+		return fmt.Errorf("resolve vLLM data directory: %w", err)
 	}
 	manager, err := vllm.NewManager(vllm.ManagerOptions{
-		DataDir:                   configuration.DataDir,
+		DataDir:                   dataDir,
 		DefaultProfile:            configuration.DefaultProfile,
-		ManifestSource:            manifestSource,
+		ManifestSource:            authorizedManifestSource(configuration),
 		Detector:                  vllm.SystemDetector{},
 		Downloader:                vllm.HTTPArtifactDownloader{},
-		Installer:                 vllm.UVEnvironmentInstaller{IndexURL: configuration.UnverifiedIndexURL, ExtraIndexURL: configuration.UnverifiedExtraIndexURL},
+		Installer:                 vllm.UVEnvironmentInstaller{DataDir: dataDir},
 		SmokeTester:               vllm.CommandSmokeTester{},
 		AllowTrustRemoteCode:      configuration.AllowTrustRemoteCode,
 		AllowTrustRequestMMKwargs: configuration.AllowTrustRequestMMKwargs,
 		AllowExternalTools:        configuration.AllowExternalTools,
 		AllowDynamicLoRA:          configuration.AllowDynamicLoRA,
 		OCIRunAsImageUser:         configuration.OCIRunAsImageUser,
+		InstallSettings:           configuration.InstallSettings(),
+		AvailableSpace:            diskspace.Available,
 	})
 	if err != nil {
 		return err
 	}
 	return vllm.ServeWorker(manager, input, output)
+}
+
+func authorizedManifestSource(configuration vllm.ClientConfig) vllm.ManifestSource {
+	switch {
+	case configuration.TUFRepositoryURL != "":
+		return vllm.FallbackManifestSource{
+			Primary:  vllm.TUFManifestSource{RepositoryURL: configuration.TUFRepositoryURL, TrustedRootPath: configuration.TUFRootPath, TrustedRoot: backendrelease.TrustedRoot(), TargetPath: configuration.ManifestPath, CacheDir: configuration.DataDir + "/tuf"},
+			Fallback: vllm.EmbeddedManifestSource{},
+		}
+	case configuration.ManifestPath != "":
+		return vllm.AuthorizedManifestFile{Path: configuration.ManifestPath, Authorization: vllm.ArtifactAuthorization{Length: configuration.ManifestSize, SHA256: configuration.ManifestSHA256}}
+	default:
+		return vllm.NoAuthorizedManifestSource{}
+	}
 }
 
 func usage(output io.Writer) error {
