@@ -6,6 +6,7 @@ import (
 
 	"tensors-router/internal/backendkind"
 	"tensors-router/internal/openai"
+	"tensors-router/internal/proxy/adminaccess"
 	"tensors-router/internal/proxy/routing"
 )
 
@@ -60,7 +61,7 @@ func (component *Component) serveSite(w http.ResponseWriter, r *http.Request, en
 		openai.WriteEndpointNotFound(w)
 		return
 	}
-	if endpoint.needsAdmin && !component.admitAdmin(w, r) {
+	if endpoint.needsAdmin && !adminaccess.Admit(w, r, component.deps.AdminTokenExists) {
 		return
 	}
 	nodeID := strings.TrimSpace(r.URL.Query().Get("node_id"))

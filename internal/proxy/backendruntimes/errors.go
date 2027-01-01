@@ -29,8 +29,6 @@ var (
 	configFileInvalid = problem{http.StatusConflict, "config_file_invalid"}
 	nodeNotFound      = problem{http.StatusNotFound, "node_not_found"}
 	nodeUnreachable   = problem{http.StatusBadGateway, "node_unreachable"}
-	nodeRefusedMaster = problem{http.StatusBadGateway, "node_refused_cluster_token"}
-	nodeTooOld        = problem{http.StatusNotImplemented, "node_update_required"}
 )
 
 var problemsByCause = []struct {

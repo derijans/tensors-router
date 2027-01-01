@@ -11,6 +11,7 @@ import (
 
 	"tensors-router/internal/backendmanagement"
 	"tensors-router/internal/cluster"
+	"tensors-router/internal/proxy/noderelay"
 	"tensors-router/internal/transportbody"
 )
 
@@ -46,7 +47,7 @@ func (component *Component) relay(w http.ResponseWriter, r *http.Request, endpoi
 		writeRelayError(w, err)
 		return
 	}
-	writeRelayed(w, response)
+	noderelay.WriteResponse(w, response)
 }
 
 func (component *Component) relayUpload(w http.ResponseWriter, r *http.Request, nodeURL string, path string) {
@@ -68,7 +69,7 @@ func (component *Component) relayUpload(w http.ResponseWriter, r *http.Request, 
 		writeUploadRelayError(w, err)
 		return
 	}
-	writeRelayed(w, response)
+	noderelay.WriteResponse(w, response)
 }
 
 func (endpoint endpoint) showsNode() bool {
@@ -103,11 +104,4 @@ func withConnectionEncryption(body []byte, nodeURL string) ([]byte, error) {
 	}
 	view[encryptedConnectionField], _ = json.Marshal(strings.HasPrefix(strings.ToLower(nodeURL), "https://"))
 	return json.Marshal(view)
-}
-
-func writeRelayed(w http.ResponseWriter, response cluster.RawResponse) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(response.StatusCode)
-	_, _ = w.Write(response.Body)
 }
