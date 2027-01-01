@@ -18,6 +18,7 @@ import (
 	"tensors-router/internal/config"
 	"tensors-router/internal/proxy/backendruntimes"
 	"tensors-router/internal/siteapi"
+	"tensors-router/internal/vllm"
 )
 
 const (
@@ -48,6 +49,7 @@ type runtimesNodeOptions struct {
 	slaveID         string
 	locked          bool
 	withoutAdminKey bool
+	companions      []vllm.Service
 	llamaArguments  []string
 }
 
@@ -76,7 +78,7 @@ func startRuntimesNode(t *testing.T, options runtimesNodeOptions) *runtimesNode 
 	if options.role != "" {
 		site.rewriteConfig(t, "cluster:\n", fmt.Sprintf("cluster:\n  role: %q\n  token: %q\n  node_id: %q\n  public_url: \"http://%s\"\n  master_url: \"http://127.0.0.1:1\"\n", options.role, testClusterToken, options.slaveID, site.address))
 	}
-	node := &runtimesNode{site: site, runtime: site.startRouter(t)}
+	node := &runtimesNode{site: site, runtime: site.startRouter(t, options.companions...)}
 	policy, err := node.runtime.newAuthPolicy()
 	if err != nil {
 		t.Fatal(err)

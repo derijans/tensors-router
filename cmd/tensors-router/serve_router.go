@@ -102,6 +102,7 @@ func (runtime *serveRuntime) serviceConfig(fileRoots []string, shutdownRequested
 		DownloaderCapability:      runtime.downloaderCapability,
 		VLLM:                      runtime.vllm,
 		VLLMUnavailableReason:     runtime.vllmUnavailableReason,
+		VLLMInstallSettings:       runtime.vllmInstallSettings,
 		VLLMDynamicLoRAEnabled:    cfg.VLLM.DynamicLoRAEnabled,
 		VLLMEEPEnabled:            cfg.VLLM.EEPEnabled,
 		FFmpeg:                    runtime.ffmpeg,

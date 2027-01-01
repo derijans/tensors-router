@@ -11,8 +11,6 @@ func (service *Service) siteRoutes() []routing.Route {
 		routing.Exact(http.MethodGet, "/router/v1/site/inventory", service.handleSiteInventory),
 		routing.Exact(http.MethodGet, "/router/v1/site/nodes/state", service.handleSiteNodeState),
 		routing.Exact(http.MethodPost, "/router/v1/site/nodes/unload", service.handleSiteNodeUnload),
-		routing.Exact(http.MethodPost, "/router/v1/site/nodes/backends/init", service.handleSiteBackendInitialization),
-		routing.Exact(http.MethodPost, "/router/v1/site/nodes/backends/init/cancel", service.handleSiteBackendInitializationCancel),
 		routing.Exact(http.MethodGet, "/router/v1/site/nodes/backends/launch-options", service.handleSiteBackendLaunchOptions),
 		routing.Exact(http.MethodPost, "/router/v1/site/nodes/backends/launch-options", service.handleSiteBackendLaunchOptions),
 		routing.Exact(http.MethodPost, "/router/v1/site/models/state", service.handleSiteModelState),

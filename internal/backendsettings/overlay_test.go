@@ -28,6 +28,7 @@ func configWithEverySettingChanged() config.Config {
 	cfg.Llama = changedServer(cfg.Llama, "http://127.0.0.1:6002", "./state/llama", "--parallel", "2")
 	cfg.SDCPP = changedServer(cfg.SDCPP, "http://127.0.0.1:0", "./state/sdcpp", "--verbose")
 	cfg.WhisperCPP = changedServer(cfg.WhisperCPP, "http://localhost:6004", "./state/whisper", "--language", "auto")
+	cfg.VLLM = changedVLLM(cfg.VLLM)
 	return cfg
 }
 

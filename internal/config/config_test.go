@@ -768,7 +768,7 @@ func TestValidateAcceptsOperatorPinnedVLLMManifest(t *testing.T) {
 
 func TestValidateRejectsUnpinnedVLLMManifestWithoutTUF(t *testing.T) {
 	for name, mutate := range map[string]func(*Config){
-		"no pin":       func(cfg *Config) {},
+		"no pin":       func(cfg *Config) { cfg.VLLM.ManifestPath = "vllm-manifest.json" },
 		"short digest": func(cfg *Config) { cfg.VLLM.ManifestSHA256 = strings.Repeat("a", 63); cfg.VLLM.ManifestSize = 1024 },
 		"non-hex":      func(cfg *Config) { cfg.VLLM.ManifestSHA256 = strings.Repeat("z", 64); cfg.VLLM.ManifestSize = 1024 },
 		"zero size":    func(cfg *Config) { cfg.VLLM.ManifestSHA256 = strings.Repeat("a", 64) },
@@ -820,7 +820,7 @@ func TestValidateAcceptsUnverifiedInstallAlongsideTUF(t *testing.T) {
 	}
 }
 
-func TestValidateRejectsUnverifiedOptionsWhenDisabled(t *testing.T) {
+func TestValidateAcceptsUnverifiedOptionsWithoutTheOptInBecauseTheDatabaseMayHoldIt(t *testing.T) {
 	for name, mutate := range map[string]func(*Config){
 		"vllm_version":    func(cfg *Config) { cfg.VLLM.UnverifiedVLLMVersion = "0.6.3" },
 		"python_version":  func(cfg *Config) { cfg.VLLM.UnverifiedPythonVersion = "3.12" },
@@ -829,18 +829,20 @@ func TestValidateRejectsUnverifiedOptionsWhenDisabled(t *testing.T) {
 	} {
 		cfg := Defaults()
 		mutate(&cfg)
-		if err := validate(&cfg); err == nil {
-			t.Fatalf("%s was accepted with allow_unverified_install false", name)
+		if err := validate(&cfg); err != nil {
+			t.Fatalf("%s: %v", name, err)
 		}
 	}
 }
 
-func TestValidateRejectsUnverifiedInstallDisabledWithNoManifest(t *testing.T) {
-	cfg := Defaults()
-	cfg.VLLM.TUFRepositoryURL = ""
-	cfg.VLLM.ManifestPath = ""
-	if err := validate(&cfg); err == nil {
-		t.Fatal("expected rejection with no TUF, no pin, and unverified install disabled")
+func TestValidateNeedsNoManifestBecauseTheDatabaseMayAllowUnverifiedInstalls(t *testing.T) {
+	for _, manifestPath := range []string{"", Defaults().VLLM.ManifestPath} {
+		cfg := Defaults()
+		cfg.VLLM.TUFRepositoryURL = ""
+		cfg.VLLM.ManifestPath = manifestPath
+		if err := validate(&cfg); err != nil {
+			t.Fatalf("manifest path %q: %v", manifestPath, err)
+		}
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"tensors-router/internal/memoryfit"
 	"tensors-router/internal/proxy/backendruntimes"
 	"tensors-router/internal/proxy/downloads"
+	"tensors-router/internal/proxy/vllminstall"
 	"tensors-router/internal/transportbody"
 )
 
@@ -122,14 +123,15 @@ func NewService(config ServiceConfig) *Service {
 	service.lending = newLendingSettings(config.LendingFileValues, lendingOverrideStoreOrNil(config.LendingSettingsStore), service.applyLendingSettings)
 	service.scheduler = newScheduler(service, service.analytics, decisionRecorderOrNil(config.OffloadDecisionStore), service.lending.snapshot().Settings, logger)
 	service.backendReplacer = newBackendReplacer(service, config.DrainTimeout, logger)
-	service.backendRuntimes = backendruntimes.New(backendRuntimesDeps{service: service}, config.BackendRuntimes, service.transportLimits.MaxRequestBytes, logger)
+	service.backendRuntimes = backendruntimes.New(nodeBackendsDeps{service: service}, config.BackendRuntimes, service.transportLimits.MaxRequestBytes, logger)
+	service.vllmInstall = vllminstall.New(nodeBackendsDeps{service: service}, config.VLLM, config.VLLMInstallSettings, logger)
 	service.idleUnloads = newIdleUnloader(service, logger, service.metrics.idleUnloaded)
 	service.weightResidency = newImageWeightResidency(service)
 	service.installStoredRoutingLinks(context.Background())
 	service.guardians = newGuardianDirectory(config.GuardianModels)
 	service.installStoredGuardianModels(context.Background())
 	service.reloadLendingSettings(context.Background())
-	service.routes = newRouteTable(service.requireClusterToken, service.controlRoutes(), service.siteRoutes(), service.nodeRoutes(), service.downloads.Routes(), service.benchmarks.routes(), service.assets.routes(), service.webUI.routes(), service.metricsRoutes(), service.memoryFitRoutes(), service.security.routes(), service.security.nodeRoutes(), service.securityNodes.routes(), service.backendRuntimes.Routes())
+	service.routes = newRouteTable(service.requireClusterToken, service.controlRoutes(), service.siteRoutes(), service.nodeRoutes(), service.downloads.Routes(), service.benchmarks.routes(), service.assets.routes(), service.webUI.routes(), service.metricsRoutes(), service.memoryFitRoutes(), service.security.routes(), service.security.nodeRoutes(), service.securityNodes.routes(), service.backendRuntimes.Routes(), service.vllmInstall.Routes())
 	return service
 }
 

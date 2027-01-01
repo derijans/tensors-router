@@ -14,9 +14,10 @@ import (
 	"tensors-router/internal/backendinventory"
 	"tensors-router/internal/backendkind"
 	"tensors-router/internal/backendmanagement"
+	"tensors-router/internal/vllm"
 )
 
-func (site serveSite) startRouter(t *testing.T) *serveRuntime {
+func (site serveSite) startRouter(t *testing.T, companions ...vllm.Service) *serveRuntime {
 	t.Helper()
 	runtime := site.openRuntime(t)
 	ctx := t.Context()
@@ -32,6 +33,9 @@ func (site serveSite) startRouter(t *testing.T) *serveRuntime {
 		t.Fatal(err)
 	}
 	runtime.connectCluster()
+	for _, companion := range companions {
+		runtime.vllm = companion
+	}
 	if err := runtime.createBackendFamilies(); err != nil {
 		t.Fatal(err)
 	}

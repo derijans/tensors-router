@@ -33,25 +33,20 @@ func optionalVLLMCompanion(ctx context.Context, routerConfigPath string, configu
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Sprintf("vLLM companion at %q is not a regular file", binaryPath)
 	}
-	configDirectory := filepath.Dir(routerConfigPath)
-	// With TUF configured the manifest path is a target path inside the repository and
-	// must stay verbatim; an operator-pinned manifest is a local file resolved like the
-	// other configured paths.
-	manifestPath := configuration.ManifestPath
-	switch {
-	case strings.TrimSpace(configuration.TUFRepositoryURL) != "":
-	case strings.TrimSpace(configuration.ManifestSHA256) != "" || configuration.ManifestSize != 0:
-		manifestPath = resolveOptionalVLLMPath(configDirectory, manifestPath)
-	default:
-		// Neither tier is configured, so the default manifest path names a manifest
-		// nothing will ever authorize. Passing it anyway makes the companion demand a
-		// digest for a file it will not read.
-		manifestPath = ""
+	client, err := vllm.StartClient(ctx, binaryPath, vllmClientConfig(routerConfigPath, configuration))
+	if err != nil {
+		return nil, err.Error()
 	}
-	client, err := vllm.StartClient(ctx, binaryPath, vllm.ClientConfig{
+	logger.Printf("vLLM companion ready binary=%q", binaryPath)
+	return client, ""
+}
+
+func vllmClientConfig(routerConfigPath string, configuration config.VLLMConfig) vllm.ClientConfig {
+	configDirectory := filepath.Dir(routerConfigPath)
+	return vllm.ClientConfig{
 		DataDir:                   resolveVLLMPath(configDirectory, configuration.DataDir),
 		DefaultProfile:            configuration.Profile,
-		ManifestPath:              manifestPath,
+		ManifestPath:              authorizedManifestPath(configDirectory, configuration),
 		ManifestSize:              configuration.ManifestSize,
 		ManifestSHA256:            configuration.ManifestSHA256,
 		TUFRepositoryURL:          configuration.TUFRepositoryURL,
@@ -66,12 +61,24 @@ func optionalVLLMCompanion(ctx context.Context, routerConfigPath string, configu
 		UnverifiedPythonVersion:   configuration.UnverifiedPythonVersion,
 		UnverifiedIndexURL:        configuration.UnverifiedIndexURL,
 		UnverifiedExtraIndexURL:   configuration.UnverifiedExtraIndexURL,
-	})
-	if err != nil {
-		return nil, err.Error()
 	}
-	logger.Printf("vLLM companion ready binary=%q", binaryPath)
-	return client, ""
+}
+
+func authorizedManifestPath(configDirectory string, configuration config.VLLMConfig) string {
+	isTUFTarget := strings.TrimSpace(configuration.TUFRepositoryURL) != ""
+	isPinnedFile := strings.TrimSpace(configuration.ManifestSHA256) != "" || configuration.ManifestSize != 0
+	switch {
+	case isTUFTarget:
+		return configuration.ManifestPath
+	case isPinnedFile:
+		return resolveOptionalVLLMPath(configDirectory, configuration.ManifestPath)
+	default:
+		return ""
+	}
+}
+
+func (runtime *serveRuntime) vllmInstallSettings() vllm.InstallSettings {
+	return vllmClientConfig(runtime.arguments.configPath, runtime.backendSettings.Effective().VLLM).InstallSettings()
 }
 
 func vllmBinaryPath(routerConfigPath string, binaryLocation string) (string, error) {

@@ -43,8 +43,9 @@ var generalRoutes = []apiRoute{
 	proxied("/api/nodes/state", "/router/v1/site/nodes/state", http.MethodGet),
 	proxied("/api/nodes/memory-fit", "/router/v1/site/nodes/memory-fit", http.MethodGet),
 	proxied("/api/nodes/unload", "/router/v1/site/nodes/unload", http.MethodPost),
-	proxied("/api/nodes/backends/init", "/router/v1/site/nodes/backends/init", http.MethodPost),
-	proxied("/api/nodes/backends/init/cancel", "/router/v1/site/nodes/backends/init/cancel", http.MethodPost),
+	proxied("/api/nodes/backends/profiles", "/router/v1/site/nodes/backends/profiles", http.MethodGet),
+	proxiedAsAdmin("/api/nodes/backends/init", "/router/v1/site/nodes/backends/init", http.MethodPost),
+	proxiedAsAdmin("/api/nodes/backends/init/cancel", "/router/v1/site/nodes/backends/init/cancel", http.MethodPost),
 	proxied("/api/nodes/backends/launch-options", "/router/v1/site/nodes/backends/launch-options", http.MethodGet, http.MethodPost),
 	proxied("/api/models/state", "/router/v1/site/models/state", http.MethodPost),
 	proxied("/api/routing-groups", "/router/v1/site/routing-groups", http.MethodGet, http.MethodPost, http.MethodDelete),
@@ -108,6 +109,12 @@ func handled(path string, handle apiHandler, methods ...string) apiRoute {
 func proxied(path string, target string, methods ...string) apiRoute {
 	return handled(path, func(server *Server, w http.ResponseWriter, r *http.Request) {
 		server.proxyRouter(w, r, r.Method, target)
+	}, methods...)
+}
+
+func proxiedAsAdmin(path string, target string, methods ...string) apiRoute {
+	return handled(path, func(server *Server, w http.ResponseWriter, r *http.Request) {
+		server.proxyAdminRoute(w, r, target)
 	}, methods...)
 }
 

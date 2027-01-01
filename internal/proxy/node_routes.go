@@ -15,8 +15,6 @@ func (service *Service) nodeRoutes() []routing.Route {
 		routing.Exact(http.MethodPost, nodeSeparateRuntimesPath, service.handleNodeSeparateRuntimes),
 		routing.Exact(http.MethodGet, "/router/v1/node/state", service.handleNodeState),
 		routing.Exact(http.MethodPost, "/router/v1/node/state/unload", service.handleNodeStateUnload),
-		routing.Exact(http.MethodPost, "/router/v1/node/backends/init", service.handleNodeBackendInitialization),
-		routing.Exact(http.MethodPost, "/router/v1/node/backends/init/cancel", service.handleNodeBackendInitializationCancel),
 		routing.Exact(http.MethodGet, "/router/v1/node/backends/launch-options", service.handleNodeBackendLaunchOptions),
 		routing.Exact(http.MethodPost, "/router/v1/node/backends/launch-options", service.handleNodeBackendLaunchOptions),
 		routing.Prefix(routing.AnyMethod, "/router/v1/node/inference/", service.handleNodeInference),

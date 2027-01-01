@@ -119,158 +119,6 @@ func (service *Service) handleNodeStateUnload(w http.ResponseWriter, r *http.Req
 	openai.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (service *Service) handleSiteBackendInitialization(w http.ResponseWriter, r *http.Request) {
-	if !service.siteControlAllowed() {
-		openai.WriteEndpointNotFound(w)
-		return
-	}
-	request, ok := decodeBackendInitializationRequest(w, r)
-	if !ok {
-		return
-	}
-	job, err := service.initializeNodeBackend(r.Context(), request)
-	if err != nil {
-		service.writeBackendInitializationError(w, err)
-		return
-	}
-	openai.WriteJSON(w, http.StatusAccepted, job)
-}
-
-func (service *Service) handleSiteBackendInitializationCancel(w http.ResponseWriter, r *http.Request) {
-	if !service.siteControlAllowed() {
-		openai.WriteEndpointNotFound(w)
-		return
-	}
-	request, ok := decodeBackendInitializationRequest(w, r)
-	if !ok {
-		return
-	}
-	job, err := service.cancelNodeBackendInitialization(r.Context(), request)
-	if err != nil {
-		service.writeBackendInitializationError(w, err)
-		return
-	}
-	openai.WriteJSON(w, http.StatusOK, job)
-}
-
-func (service *Service) handleNodeBackendInitialization(w http.ResponseWriter, r *http.Request) {
-	request, ok := decodeBackendInitializationRequest(w, r)
-	if !ok {
-		return
-	}
-	if request.NodeID != service.nodeID {
-		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", messageNodeIDMismatch)
-		return
-	}
-	job, err := service.initializeLocalBackend(r.Context(), request)
-	if err != nil {
-		service.writeBackendInitializationError(w, err)
-		return
-	}
-	openai.WriteJSON(w, http.StatusAccepted, job)
-}
-
-func (service *Service) handleNodeBackendInitializationCancel(w http.ResponseWriter, r *http.Request) {
-	request, ok := decodeBackendInitializationRequest(w, r)
-	if !ok {
-		return
-	}
-	if request.NodeID != service.nodeID {
-		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", messageNodeIDMismatch)
-		return
-	}
-	job, err := service.cancelLocalBackendInitialization(r.Context(), request)
-	if err != nil {
-		service.writeBackendInitializationError(w, err)
-		return
-	}
-	openai.WriteJSON(w, http.StatusOK, job)
-}
-
-func decodeBackendInitializationRequest(w http.ResponseWriter, r *http.Request) (siteapi.BackendInitializationRequest, bool) {
-	defer r.Body.Close()
-	var request siteapi.BackendInitializationRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return siteapi.BackendInitializationRequest{}, false
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", "request body must contain one JSON object")
-		return siteapi.BackendInitializationRequest{}, false
-	}
-	request.NodeID = strings.TrimSpace(request.NodeID)
-	request.BackendID = strings.TrimSpace(request.BackendID)
-	request.Profile = strings.TrimSpace(request.Profile)
-	if request.NodeID == "" || request.BackendID == "" {
-		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", "node_id and backend_id are required")
-		return siteapi.BackendInitializationRequest{}, false
-	}
-	if request.BackendID != backendIDVLLM {
-		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", "backend_id must be vllm")
-		return siteapi.BackendInitializationRequest{}, false
-	}
-	if request.Profile != "" && !safeBackendProfile(request.Profile) {
-		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", "profile is invalid")
-		return siteapi.BackendInitializationRequest{}, false
-	}
-	return request, true
-}
-
-func safeBackendProfile(value string) bool {
-	if len(value) > 128 {
-		return false
-	}
-	for _, character := range value {
-		if character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || character == '.' || character == '_' || character == '-' {
-			continue
-		}
-		return false
-	}
-	return value != ""
-}
-
-func (service *Service) initializeNodeBackend(ctx context.Context, request siteapi.BackendInitializationRequest) (siteapi.BackendInitializationJob, error) {
-	if request.NodeID == service.nodeID {
-		return service.initializeLocalBackend(ctx, request)
-	}
-	nodeURL, ok := service.remoteNodeURL(request.NodeID)
-	if !ok {
-		return siteapi.BackendInitializationJob{}, fmt.Errorf("unknown node %q", request.NodeID)
-	}
-	var job siteapi.BackendInitializationJob
-	err := service.clusterClient.JSON(ctx, http.MethodPost, nodeURL, "/router/v1/node/backends/init", request, &job)
-	return job, err
-}
-
-func (service *Service) cancelNodeBackendInitialization(ctx context.Context, request siteapi.BackendInitializationRequest) (siteapi.BackendInitializationJob, error) {
-	if request.NodeID == service.nodeID {
-		return service.cancelLocalBackendInitialization(ctx, request)
-	}
-	nodeURL, ok := service.remoteNodeURL(request.NodeID)
-	if !ok {
-		return siteapi.BackendInitializationJob{}, fmt.Errorf("unknown node %q", request.NodeID)
-	}
-	var job siteapi.BackendInitializationJob
-	err := service.clusterClient.JSON(ctx, http.MethodPost, nodeURL, "/router/v1/node/backends/init/cancel", request, &job)
-	return job, err
-}
-
-func (service *Service) initializeLocalBackend(ctx context.Context, request siteapi.BackendInitializationRequest) (siteapi.BackendInitializationJob, error) {
-	if service.vllm == nil {
-		return siteapi.BackendInitializationJob{}, fmt.Errorf("vllm companion is unavailable")
-	}
-	return service.vllm.StartInitialization(ctx, vllm.InitRequest{Profile: request.Profile})
-}
-
-func (service *Service) cancelLocalBackendInitialization(ctx context.Context, _ siteapi.BackendInitializationRequest) (siteapi.BackendInitializationJob, error) {
-	if service.vllm == nil {
-		return siteapi.BackendInitializationJob{}, fmt.Errorf("vllm companion is unavailable")
-	}
-	return service.vllm.CancelInitialization(ctx)
-}
-
 func (service *Service) writeBackendInitializationError(w http.ResponseWriter, err error) {
 	var remoteError *cluster.RemoteError
 	if errors.As(err, &remoteError) {
@@ -399,6 +247,11 @@ func (service *Service) vllmNodeState(backend siteapi.NodeStateBackend) siteapi.
 	backend.InitializationBytes = state.InitializationBytes
 	backend.InitializationTotalBytes = state.InitializationTotalBytes
 	backend.ManifestTrust = state.ManifestTrust
+	backend.InstallDevice = state.InstallDevice
+	backend.InstallDeviceMissing = state.InstallDeviceMissing
+	backend.InstallDeviceUnusable = state.InstallDeviceUnusable
+	backend.InstallProof = state.InstallProof
+	backend.LastInstallError = state.LastInstallError
 	backend.Error = state.Error
 	backend.Retryable = state.Retryable
 	return backend

@@ -30,6 +30,7 @@ import (
 	"tensors-router/internal/offloadsettings"
 	"tensors-router/internal/proxy/backendruntimes"
 	"tensors-router/internal/proxy/downloads"
+	"tensors-router/internal/proxy/vllminstall"
 	"tensors-router/internal/recipes"
 	"tensors-router/internal/routinggroups"
 	"tensors-router/internal/transportbody"
@@ -129,6 +130,7 @@ type ServiceConfig struct {
 	BackendRuntimes           backendruntimes.Config
 	VLLM                      vllm.Service
 	VLLMUnavailableReason     string
+	VLLMInstallSettings       func() vllm.InstallSettings
 	VLLMDynamicLoRAEnabled    bool
 	VLLMEEPEnabled            bool
 	FFmpeg                    ffmpeg.Tool
@@ -201,6 +203,7 @@ type Service struct {
 	backendInstallations      map[string]BackendInstallationSource
 	backendReplacer           *backendReplacer
 	backendRuntimes           *backendruntimes.Component
+	vllmInstall               *vllminstall.Component
 	vllm                      vllm.Service
 	vllmUnavailableReason     string
 	vllmDynamicLoRAEnabled    bool

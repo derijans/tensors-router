@@ -25,6 +25,7 @@ type Applies string
 const (
 	AppliesAfterRouterRestart Applies = "router_restart"
 	AppliesAtBackendStart     Applies = "backend_start"
+	AppliesAtNextInstall      Applies = "next_install"
 )
 
 type Values map[string]string
@@ -37,11 +38,12 @@ type Field struct {
 	Description string
 	normalize   func(value string) (string, error)
 	checkOnNode func(value string) error
+	staysInFile func(value string) bool
 	read        func(cfg config.Config) string
 	write       func(cfg *config.Config, normalized string)
 }
 
-var fields = slices.Concat(generalFields(), koboldFields(), llamaFields(), sdcppFields(), whisperFields())
+var fields = slices.Concat(generalFields(), koboldFields(), llamaFields(), sdcppFields(), whisperFields(), vllmFields())
 
 func Fields() []Field {
 	return slices.Clone(fields)

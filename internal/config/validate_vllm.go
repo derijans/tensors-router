@@ -37,13 +37,7 @@ func validVLLMProfile(value string) bool {
 	return true
 }
 
-// validateVLLMManifestSource accepts either a TUF-authorized manifest target or an
-// operator-pinned local manifest. An empty repository URL selects the pinned mode, which
-// still requires an explicit digest and length so the manifest bytes remain authorized.
 func validateVLLMManifestSource(cfg VLLMConfig) error {
-	if !cfg.AllowUnverifiedInstall && unverifiedInstallOptionsSet(cfg) {
-		return fmt.Errorf("vllm.unverified_* options are only valid when vllm.allow_unverified_install is true")
-	}
 	pinConfigured := strings.TrimSpace(cfg.ManifestSHA256) != "" || cfg.ManifestSize != 0
 	if strings.TrimSpace(cfg.TUFRepositoryURL) == "" {
 		return validatePinnedVLLMManifest(cfg, pinConfigured)
@@ -57,21 +51,17 @@ func validateVLLMManifestSource(cfg VLLMConfig) error {
 	return nil
 }
 
-func unverifiedInstallOptionsSet(cfg VLLMConfig) bool {
-	for _, value := range []string{cfg.UnverifiedVLLMVersion, cfg.UnverifiedPythonVersion, cfg.UnverifiedIndexURL, cfg.UnverifiedExtraIndexURL} {
-		if strings.TrimSpace(value) != "" {
-			return true
-		}
-	}
-	return false
+func namesItsOwnManifest(cfg VLLMConfig) bool {
+	path := strings.TrimSpace(cfg.ManifestPath)
+	return path != "" && path != Defaults().VLLM.ManifestPath
 }
 
 func validatePinnedVLLMManifest(cfg VLLMConfig, pinConfigured bool) error {
 	if !pinConfigured {
-		if cfg.AllowUnverifiedInstall {
-			return nil
+		if namesItsOwnManifest(cfg) && !cfg.AllowUnverifiedInstall {
+			return fmt.Errorf("vllm.manifest_sha256 and vllm.manifest_size are required to use vllm.manifest_path without vllm.tuf_repository_url")
 		}
-		return fmt.Errorf("vllm.manifest_sha256 and vllm.manifest_size are required when vllm.tuf_repository_url is empty and vllm.allow_unverified_install is false")
+		return nil
 	}
 	if !validSHA256Hex(cfg.ManifestSHA256) {
 		return fmt.Errorf("vllm.manifest_sha256 must be a 64-character hex digest when vllm.tuf_repository_url is empty")

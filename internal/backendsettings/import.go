@@ -9,9 +9,15 @@ type Import struct {
 
 func ImportFrom(cfg config.Config) (Import, error) {
 	values := make(Values, len(fields))
+	notImported := cfg.ConfiguredEmbeddingsEndpoints()
 	for _, field := range fields {
-		values[field.Key] = field.read(cfg)
+		value := field.read(cfg)
+		if field.staysInFile != nil && field.staysInFile(value) {
+			notImported = append(notImported, field.Key)
+			continue
+		}
+		values[field.Key] = value
 	}
 	normalized, err := normalizeValues(values)
-	return Import{Values: normalized, NotImported: cfg.ConfiguredEmbeddingsEndpoints()}, err
+	return Import{Values: normalized, NotImported: notImported}, err
 }

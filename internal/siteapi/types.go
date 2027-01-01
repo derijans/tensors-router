@@ -149,6 +149,11 @@ type NodeStateBackend struct {
 	InitializationBytes      int64               `json:"initialization_bytes,omitempty"`
 	InitializationTotalBytes int64               `json:"initialization_total_bytes,omitempty"`
 	ManifestTrust            string              `json:"manifest_trust,omitempty"`
+	InstallDevice            string              `json:"install_device,omitempty"`
+	InstallDeviceMissing     bool                `json:"install_device_missing,omitempty"`
+	InstallDeviceUnusable    bool                `json:"install_device_unusable,omitempty"`
+	InstallProof             string              `json:"install_proof,omitempty"`
+	LastInstallError         string              `json:"last_install_error,omitempty"`
 	Error                    string              `json:"error,omitempty"`
 	Retryable                bool                `json:"retryable,omitempty"`
 	LoadedModels             []NodeStateModelRow `json:"loaded_models"`
@@ -177,6 +182,13 @@ type BackendInitializationRequest struct {
 }
 
 type BackendInitializationJob = vllm.InitializationJob
+
+type BackendInstallProfiles struct {
+	NodeID                   string                `json:"node_id"`
+	BackendID                string                `json:"backend_id"`
+	UnverifiedInstallAllowed bool                  `json:"unverified_install_allowed"`
+	Profiles                 []vllm.InstallProfile `json:"profiles"`
+}
 
 // BackendLaunchOptionsRequest carries an operator's vLLM launch-option selection. A
 // request with Options omitted is a read; the handlers distinguish the two by method.
