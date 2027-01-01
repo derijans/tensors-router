@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "prerelease_channel": true,
+  "releases": [
+    {
+      "id": "506795003",
+      "tag": "b13893",
+      "published_at": "2027-01-01T18:57:03Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13893-bin-ubuntu-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13893/llama-b13893-bin-ubuntu-x64.tar.gz",
+          "length": 24938764,
+          "sha256": "8122add46729d4a5a0a0f88cdcc8342d54bb48aa4c15ff851c673cc8b73da227"
+        }
+      ]
+    }
+  ]
+}
