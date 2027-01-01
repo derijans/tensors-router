@@ -31,6 +31,10 @@ export function openBackendDialog(content: BackendDialog): void {
   }
 }
 
+export function backendDialogShows(content: BackendDialog): boolean {
+  return openDialog === content;
+}
+
 export function renderBackendDialog(content: SafeHTML): void {
   renderStable(dialogBody, content);
   syncOperationControls(dialogBody);

@@ -1,18 +1,20 @@
 import { closestElement } from "../../lib/dom";
 import { openBackendRuntimesOf } from "../backend-runtimes/backend-runtimes-navigation";
+import { rememberTrigger } from "../backend-runtimes/focus-return";
 import { onTabActivation } from "../shell/navigation";
 import { refreshInventory } from "../shell/refresh";
 import { runTask } from "../shell/tasks";
 import { collapseNode, selectNode } from "./nodes";
-import { applyLaunchOptionsTickedInPanel, cancelSelectedBackendInitialization, initializeSelectedBackend, unloadSelectedRuntime } from "./nodes-actions";
+import { applyLaunchOptionsTickedInPanel, cancelSelectedBackendInitialization, unloadSelectedRuntime } from "./nodes-actions";
 import { nodesElements } from "./nodes-elements";
 import { pollNodeOnce, setNodesTabActive } from "./nodes-polling";
 import { bindRuntimeActions } from "./runtime-action-bindings";
+import { openVLLMInstall } from "./vllm-install/vllm-install-dialog";
 
 type NodeClickHandler = (button: HTMLButtonElement) => void;
 
 const nodeClickHandlers: readonly (readonly [selector: string, handler: NodeClickHandler])[] = [
-  ["[data-node-backend-init]", button => void initializeSelectedBackend(button.dataset.nodeId || "", button.dataset.backendId || "", button.dataset.profile)],
+  ["[data-vllm-install]", button => openVLLMInstallFromButton(button)],
   ["[data-node-backend-init-cancel]", button => void cancelSelectedBackendInitialization(button.dataset.nodeId || "", button.dataset.backendId || "")],
   ["[data-node-backend-launch-apply]", button => void applyLaunchOptionsTickedInPanel(button)],
   ["[data-node-backend-runtimes]", button => openBackendRuntimesOf(button.dataset.nodeBackendRuntimes || "")],
@@ -37,6 +39,11 @@ function handleNodesClick(event: Event): void {
       return;
     }
   }
+}
+
+function openVLLMInstallFromButton(button: HTMLButtonElement): void {
+  rememberTrigger(button);
+  void openVLLMInstall(button.dataset.vllmInstall || "");
 }
 
 function unloadRuntimeFromButton(button: HTMLButtonElement): void {

@@ -1,6 +1,8 @@
 import { applyNodeBackendLaunchOptions, cancelNodeBackendInitialization, initializeNodeBackend, unloadNodeRuntime } from "../../api/nodes-api";
 import { errorMessage } from "../../lib/errors";
 import type { BackendInitializationJob, BackendInitializationRequest, BackendLaunchOptions } from "../../types";
+import { ActionAbandonedError } from "../admin-token/admin-token-keeper";
+import { adminTokenKeeper } from "../admin-token/admin-token-prompt";
 import { nodeBackendActionKey, nodeUnloadKey } from "./node-action-keys-data";
 import { invalidatePolling, nodePanelVisible, nodeSlice, pollingCurrent } from "./node-slices";
 import { applyInitializationJob } from "./nodes-data";
@@ -14,6 +16,7 @@ interface NodeAction {
   pendingField: PendingField;
   pendingKey: string;
   perform: () => Promise<void>;
+  failed?: (error: unknown) => void;
 }
 
 export async function unloadSelectedRuntime(nodeID: string, backendID: string, runtimeID: string, generation: number): Promise<void> {
@@ -30,12 +33,41 @@ export async function unloadSelectedRuntime(nodeID: string, backendID: string, r
   });
 }
 
-export async function initializeSelectedBackend(nodeID: string, backendID: string, profile?: string): Promise<void> {
-  await runBackendInitializationAction("init", nodeID, backendID, profile);
+export async function startBackendInstall(nodeID: string, backendID: string, profile: string): Promise<void> {
+  const request: BackendInitializationRequest = {node_id: nodeID, backend_id: backendID};
+  if (profile) {
+    request.profile = profile;
+  }
+  const outcome: {started: boolean; failure: unknown} = {started: false, failure: new Error("Another action is still running on this node. Try again in a moment.")};
+  await runNodeAction({
+    nodeID,
+    pendingField: "pendingBackendAction",
+    pendingKey: nodeBackendActionKey("init", backendID),
+    failed: error => {
+      outcome.failure = error;
+    },
+    perform: async () => {
+      applyJobToSnapshot(nodeID, await adminTokenKeeper.run(adminToken => initializeNodeBackend(request, adminToken)));
+      outcome.started = true;
+    }
+  });
+  if (!outcome.started) {
+    throw outcome.failure;
+  }
 }
 
 export async function cancelSelectedBackendInitialization(nodeID: string, backendID: string): Promise<void> {
-  await runBackendInitializationAction("cancel", nodeID, backendID);
+  if (!backendID) {
+    return;
+  }
+  await runNodeAction({
+    nodeID,
+    pendingField: "pendingBackendAction",
+    pendingKey: nodeBackendActionKey("cancel", backendID),
+    perform: async () => {
+      applyJobToSnapshot(nodeID, await adminTokenKeeper.run(adminToken => cancelNodeBackendInitialization({node_id: nodeID, backend_id: backendID}, adminToken)));
+    }
+  });
 }
 
 export async function applyLaunchOptionsTickedInPanel(button: HTMLButtonElement): Promise<void> {
@@ -67,25 +99,6 @@ function launchOptionsTickedIn(panel: Element): BackendLaunchOptions {
   return options;
 }
 
-async function runBackendInitializationAction(action: "init" | "cancel", nodeID: string, backendID: string, profile?: string): Promise<void> {
-  if (!backendID) {
-    return;
-  }
-  const request: BackendInitializationRequest = {node_id: nodeID, backend_id: backendID};
-  if (profile) {
-    request.profile = profile;
-  }
-  await runNodeAction({
-    nodeID,
-    pendingField: "pendingBackendAction",
-    pendingKey: nodeBackendActionKey(action, backendID),
-    perform: async () => {
-      const job = action === "init" ? await initializeNodeBackend(request) : await cancelNodeBackendInitialization(request);
-      applyJobToSnapshot(nodeID, job);
-    }
-  });
-}
-
 async function runNodeAction(action: NodeAction): Promise<void> {
   const current = nodeSlice(action.nodeID);
   if (!action.nodeID || !current || current[action.pendingField]) {
@@ -101,7 +114,11 @@ async function runNodeAction(action: NodeAction): Promise<void> {
     await action.perform();
     succeeded = true;
   } catch (error) {
-    recordActionFailure(action.nodeID, pollGeneration, errorMessage(error));
+    if (action.failed) {
+      action.failed(error);
+    } else if (!(error instanceof ActionAbandonedError)) {
+      recordActionFailure(action.nodeID, pollGeneration, errorMessage(error));
+    }
   } finally {
     clearPendingAction(action);
     if (pollingCurrent(action.nodeID, pollGeneration)) {

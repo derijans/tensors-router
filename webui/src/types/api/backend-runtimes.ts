@@ -14,7 +14,7 @@ export interface BackendSetting {
   key: string;
   backend_id?: string;
   kind: BackendSettingKind;
-  applies: "router_restart" | "backend_start";
+  applies: "router_restart" | "backend_start" | "next_install";
   description: string;
   value: string;
   file_value: string;

@@ -12,17 +12,25 @@ const generalBackendID = "";
 
 export function openBackendSettings(backendID: string): void {
   const {nodeID, backend, overview} = shownBackend(backendID);
-  openSettings(nodeID, overview, backendID, `Settings of ${backend.display_name}`);
+  openSettingsForm({nodeID, overview, backendID, title: `Settings of ${backend.display_name}`, finished: loadBackendRuntimes});
 }
 
 export function openGeneralSettings(): void {
   const {nodeID, overview} = state.backendRuntimes;
   if (overview) {
-    openSettings(nodeID, overview, generalBackendID, "General backend settings");
+    openSettingsForm({nodeID, overview, backendID: generalBackendID, title: "General backend settings", finished: loadBackendRuntimes});
   }
 }
 
-function openSettings(nodeID: string, overview: BackendRuntimesResponse, backendID: string, title: string): void {
+export interface SettingsForm {
+  nodeID: string;
+  overview: BackendRuntimesResponse;
+  backendID: string;
+  title: string;
+  finished: () => Promise<void>;
+}
+
+export function openSettingsForm({nodeID, overview, backendID, title, finished}: SettingsForm): void {
   const settings = settingsOf(overview, backendID);
   openBackendDialog({
     content: settingsFormMarkup(title, settings),
@@ -30,14 +38,13 @@ function openSettings(nodeID: string, overview: BackendRuntimesResponse, backend
     submit: async (form, submitter) => {
       const applyNow = submitter instanceof HTMLButtonElement && submitter.value === applyNowValue;
       const changed = changedSettings(settings, typedSettings(form));
-      if (Object.keys(changed).length === 0 && !applyNow) {
-        return;
+      if (Object.keys(changed).length > 0 || applyNow) {
+        await asAdmin(nodeID, async target => {
+          const values = Object.keys(changed).length > 0 ? changed : await currentRestartValue(target, backendID);
+          await saveBackendSettings(target, {values, apply_now: applyNow});
+        });
       }
-      await asAdmin(nodeID, async target => {
-        const values = Object.keys(changed).length > 0 ? changed : await currentRestartValue(target, backendID);
-        await saveBackendSettings(target, {values, apply_now: applyNow});
-      });
-      await loadBackendRuntimes();
+      await finished();
     }
   });
 }

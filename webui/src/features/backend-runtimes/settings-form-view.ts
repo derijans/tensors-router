@@ -13,6 +13,12 @@ import { settingEditor, settingText, shownSettingValue } from "./settings-form-d
 
 const choices: Readonly<Record<string, Readonly<Record<string, string>>>> = {"backend.mode": backendModeLabels};
 
+const appliesBadges: Readonly<Record<BackendSetting["applies"], SafeHTML>> = {
+  router_restart: badge("After a router restart", "warning"),
+  backend_start: badge("At the next start", "neutral"),
+  next_install: badge("At the next install", "neutral")
+};
+
 export const applyNowValue = "apply-now";
 
 export function settingsFormMarkup(title: string, settings: readonly BackendSetting[]): SafeHTML {
@@ -35,7 +41,7 @@ function settingRow(setting: BackendSetting): SafeHTML {
     <div class="backend-setting">
       <div class="backend-setting-head">
         <label for="${settingInputID(setting.key)}"><code>${setting.key}</code></label>
-        ${setting.applies === "router_restart" ? badge("After a router restart", "warning") : badge("At the next start", "neutral")}
+        ${appliesBadges[setting.applies]}
       </div>
       ${mutedText(setting.description, "p")}
       ${settingInput(setting)}

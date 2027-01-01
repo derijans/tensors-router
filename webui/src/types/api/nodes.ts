@@ -67,6 +67,11 @@ export interface NodeStateBackend {
   initialization_bytes?: number;
   initialization_total_bytes?: number;
   manifest_trust?: string;
+  install_device?: string;
+  install_device_missing?: boolean;
+  install_device_unusable?: boolean;
+  install_proof?: string;
+  last_install_error?: string;
   launch_options?: BackendLaunchOptions;
   error?: string;
   retryable?: boolean;
@@ -131,6 +136,27 @@ export interface BackendInitializationRequest {
   node_id: string;
   backend_id: string;
   profile?: string;
+}
+
+export interface BackendInstallProfile {
+  id: string;
+  device: string;
+  device_present: boolean;
+  device_unusable?: boolean;
+  trust: string;
+  vllm_version: string;
+  download_bytes?: number;
+  installed_bytes?: number;
+  available_bytes?: number;
+  recommended: boolean;
+  blocked_reason?: string;
+}
+
+export interface BackendInstallProfiles {
+  node_id: string;
+  backend_id: string;
+  unverified_install_allowed: boolean;
+  profiles: BackendInstallProfile[];
 }
 
 export type BackendInitializationJobState = "queued" | "running" | "completed" | "failed" | "cancelled";

@@ -16,7 +16,7 @@ vi.mock("../lib/dom", async importOriginal => ({
 }));
 
 import { collapseNode } from "../features/nodes/nodes";
-import { cancelSelectedBackendInitialization, initializeSelectedBackend, unloadSelectedRuntime } from "../features/nodes/nodes-actions";
+import { cancelSelectedBackendInitialization, startBackendInstall, unloadSelectedRuntime } from "../features/nodes/nodes-actions";
 import { pollNode, setNodesTabActive, stopNodeStatePolling } from "../features/nodes/nodes-polling";
 import { renderNodesPanel } from "../features/nodes/nodes-render";
 import { reconcileNodeStateSelection } from "../features/nodes/node-slices";
@@ -264,13 +264,13 @@ describe("node state polling", () => {
     apiMocks.initializeNodeBackend.mockReturnValue(initialization.promise);
     apiMocks.getNodeState.mockResolvedValue(vllmSnapshot("initializing"));
 
-    const first = initializeSelectedBackend("node-a", "vllm", "cuda");
-    const duplicate = initializeSelectedBackend("node-a", "vllm", "cuda");
+    const first = startBackendInstall("node-a", "vllm", "cuda");
+    const duplicate = startBackendInstall("node-a", "vllm", "rocm");
 
     expect(state.nodes.byNode["node-a"]?.pendingBackendAction).toBe(nodeBackendActionKey("init", "vllm"));
     expect(apiMocks.initializeNodeBackend).toHaveBeenCalledTimes(1);
-    expect(apiMocks.initializeNodeBackend).toHaveBeenCalledWith({node_id: "node-a", backend_id: "vllm", profile: "cuda"});
-    await duplicate;
+    expect(apiMocks.initializeNodeBackend).toHaveBeenCalledWith({node_id: "node-a", backend_id: "vllm", profile: "cuda"}, "");
+    await expect(duplicate).rejects.toThrow("Another action is still running");
 
     initialization.resolve(initializationJob("running"));
     await first;
@@ -287,8 +287,32 @@ describe("node state polling", () => {
 
     await cancelSelectedBackendInitialization("worker", "vllm");
 
-    expect(apiMocks.cancelNodeBackendInitialization).toHaveBeenCalledWith({node_id: "worker", backend_id: "vllm"});
+    expect(apiMocks.cancelNodeBackendInitialization).toHaveBeenCalledWith({node_id: "worker", backend_id: "vllm"}, "");
     expect(apiMocks.getNodeState).toHaveBeenCalledWith("worker");
+  });
+
+  it("hands a refused start back to the dialog that asked for it", async () => {
+    state.nodes.byNode["node-a"]!.snapshot = vllmSnapshot("needs_init");
+    apiMocks.initializeNodeBackend.mockRejectedValueOnce(new Error("companion is unavailable"));
+    apiMocks.getNodeState.mockResolvedValue(vllmSnapshot("needs_init"));
+
+    await expect(startBackendInstall("node-a", "vllm", "cpu")).rejects.toThrow("companion is unavailable");
+
+    expect(state.nodes.byNode["node-a"]?.pendingBackendAction).toBe("");
+  });
+
+  it("keeps showing the installation in use when changing it fails", async () => {
+    const snapshotInUse = vllmSnapshot("ready");
+    Object.assign(snapshotInUse.backends[0]!, {runtime_version: "0.36.0", install_device: "cpu", install_proof: "import"});
+    state.nodes.byNode["node-a"]!.snapshot = snapshotInUse;
+    apiMocks.initializeNodeBackend.mockResolvedValueOnce(initializationJob("failed", {error: "disk is full"}));
+    apiMocks.getNodeState.mockReturnValue(new Promise(() => undefined));
+
+    void startBackendInstall("node-a", "vllm", "cuda");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(snapshotInUse.backends[0]).toMatchObject({lifecycle_state: "ready", last_install_error: "disk is full"});
+    expect(snapshotInUse.backends[0]).not.toHaveProperty("error");
   });
 
   it("keeps initialization failure visible and allows retry", async () => {
@@ -298,7 +322,7 @@ describe("node state polling", () => {
     apiMocks.initializeNodeBackend.mockResolvedValueOnce(initializationJob("failed", {error: "missing CUDA toolkit", retryable: true}));
     apiMocks.getNodeState.mockResolvedValueOnce(failedSnapshot);
 
-    await initializeSelectedBackend("node-a", "vllm");
+    await startBackendInstall("node-a", "vllm", "");
 
     expect(state.nodes.byNode["node-a"]?.snapshot?.backends[0]?.error).toBe("missing CUDA toolkit");
     expect(state.nodes.byNode["node-a"]?.snapshot?.backends[0]?.retryable).toBe(true);
@@ -306,7 +330,7 @@ describe("node state polling", () => {
 
     apiMocks.initializeNodeBackend.mockResolvedValueOnce(initializationJob("running"));
     apiMocks.getNodeState.mockResolvedValueOnce(vllmSnapshot("initializing"));
-    await initializeSelectedBackend("node-a", "vllm");
+    await startBackendInstall("node-a", "vllm", "");
 
     expect(apiMocks.initializeNodeBackend).toHaveBeenCalledTimes(2);
     expect(state.nodes.byNode["node-a"]?.error).toBe("");

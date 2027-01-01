@@ -1,5 +1,6 @@
+import { adminTokenHeader } from "./admin-token";
 import { api } from "./client";
-import type { BackendInitializationJob, BackendInitializationRequest, BackendLaunchOptions, BackendLaunchOptionsRequest, NodeMemoryFit, NodeState, NodeUnloadRequest } from "../types";
+import type { BackendInitializationJob, BackendInitializationRequest, BackendInstallProfiles, BackendLaunchOptions, BackendLaunchOptionsRequest, NodeMemoryFit, NodeState, NodeUnloadRequest } from "../types";
 
 export function getNodeState(nodeID: string, signal?: AbortSignal): Promise<NodeState> {
   const path = `/api/nodes/state?${new URLSearchParams({node_id: nodeID})}`;
@@ -14,12 +15,16 @@ export function unloadNodeRuntime(request: NodeUnloadRequest): Promise<{ok: bool
   return api<{ok: boolean}>("/api/nodes/unload", {method: "POST", body: JSON.stringify(request)});
 }
 
-export function initializeNodeBackend(request: BackendInitializationRequest): Promise<BackendInitializationJob> {
-  return api<BackendInitializationJob>("/api/nodes/backends/init", {method: "POST", body: JSON.stringify(request)});
+export function getBackendInstallProfiles(nodeID: string, backendID: string): Promise<BackendInstallProfiles> {
+  return api<BackendInstallProfiles>(`/api/nodes/backends/profiles?${new URLSearchParams({node_id: nodeID, backend_id: backendID})}`);
 }
 
-export function cancelNodeBackendInitialization(request: BackendInitializationRequest): Promise<BackendInitializationJob> {
-  return api<BackendInitializationJob>("/api/nodes/backends/init/cancel", {method: "POST", body: JSON.stringify(request)});
+export function initializeNodeBackend(request: BackendInitializationRequest, adminToken: string): Promise<BackendInitializationJob> {
+  return api<BackendInitializationJob>("/api/nodes/backends/init", {method: "POST", headers: adminTokenHeader(adminToken), body: JSON.stringify(request)});
+}
+
+export function cancelNodeBackendInitialization(request: BackendInitializationRequest, adminToken: string): Promise<BackendInitializationJob> {
+  return api<BackendInitializationJob>("/api/nodes/backends/init/cancel", {method: "POST", headers: adminTokenHeader(adminToken), body: JSON.stringify(request)});
 }
 
 export function nodeBackendLaunchOptions(nodeID: string, backendID: string): Promise<BackendLaunchOptions> {

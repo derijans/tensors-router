@@ -5,6 +5,8 @@ import { formatBytes } from "../../lib/format-bytes";
 import { errorText, mutedText } from "../../ui/text";
 import { indeterminateProgress, progressBar } from "../../ui/progress";
 import { lifecycleReason } from "./nodes-data";
+import { installationText, phaseText } from "./vllm-install/vllm-install-data";
+import { installLabel } from "./vllm-install/vllm-install-view";
 import { button } from "../../ui/buttons";
 import { checkbox } from "../../ui/form";
 
@@ -13,10 +15,10 @@ export function renderBackendLifecycle(nodeID: string, backend: NodeStateBackend
     return html`
       ${renderRuntimeIdentity(backend)}
       <div class="node-backend-lifecycle">
-        <strong>${backend.initialization_phase || "Initializing"}</strong>
+        <strong>${phaseText(backend.initialization_phase)}</strong>
+        ${backend.install_proof && backend.selected_profile ? mutedText(`New installation: ${backend.selected_profile}`) : emptyHTML}
         ${renderInitializationProgress(backend)}
         <div class="node-backend-actions">
-          ${badgeButton("backend needs init", "warning", {disabled: true}, "node-backend-init-action")}
           ${button(cancellationPending ? "Cancelling..." : "Cancel", {"data-node-backend-init-cancel": true, "data-node-id": nodeID, "data-backend-id": backend.id, disabled: cancellationPending})}
         </div>
       </div>
@@ -28,7 +30,7 @@ export function renderBackendLifecycle(nodeID: string, backend: NodeStateBackend
     ${renderRuntimeIdentity(backend)}
     <div class="node-backend-lifecycle">
       ${lifecycleMessage(reason, lifecycleState)}
-      ${initializationAction ? initializationButton(nodeID, backend) : emptyHTML}
+      ${initializationAction ? html`<div class="node-backend-actions">${installButton(nodeID, backend, false)}</div>` : emptyHTML}
     </div>
     ${renderLaunchOptions(nodeID, backend)}
   `;
@@ -42,13 +44,24 @@ function lifecycleMessage(reason: string, lifecycleState: string): SafeHTML {
   return html`<p class="${tone} node-state-message">${reason}</p>`;
 }
 
-function initializationButton(nodeID: string, backend: NodeStateBackend): SafeHTML {
-  return badgeButton("backend needs init", "warning", {
-    "data-node-backend-init": true,
-    "data-node-id": nodeID,
-    "data-backend-id": backend.id,
-    "data-profile": backend.selected_profile || undefined
-  }, "node-backend-init-action");
+function installButton(nodeID: string, backend: NodeStateBackend, replacesInstallation: boolean): SafeHTML {
+  return backend.mode === "vllm" ? button(installLabel(replacesInstallation), {
+    id: `vllmInstall-${nodeID}`,
+    class: replacesInstallation ? undefined : "primary",
+    "data-vllm-install": nodeID
+  }) : emptyHTML;
+}
+
+export function renderInstallationChange(nodeID: string, backend: NodeStateBackend): SafeHTML {
+  if (backend.mode !== "vllm") {
+    return emptyHTML;
+  }
+  return html`
+    <div class="node-backend-lifecycle">
+      ${backend.last_install_error ? errorText(`The last install failed, and the installation above is still in use: ${backend.last_install_error}`, "p", "node-state-message") : emptyHTML}
+      <div class="node-backend-actions">${installButton(nodeID, backend, true)}</div>
+    </div>
+  `;
 }
 
 const launchOptionFields: {key: keyof BackendLaunchOptions; label: string}[] = [
@@ -79,18 +92,17 @@ export function renderLaunchOptions(nodeID: string, backend: NodeStateBackend): 
 }
 
 export function renderRuntimeIdentity(backend: NodeStateBackend): SafeHTML {
+  const installation = installationText(backend);
   const rows = [
-    backend.runtime_version ? `Version: ${backend.runtime_version}` : "",
-    backend.selected_profile ? `Profile: ${backend.selected_profile}` : "",
-    backend.detected_profile && backend.detected_profile !== backend.selected_profile ? `Detected: ${backend.detected_profile}` : "",
+    installation || !backend.runtime_version ? "" : `Version: ${backend.runtime_version}`,
+    installation || !backend.selected_profile ? "" : `Profile: ${backend.selected_profile}`,
+    !installation && backend.detected_profile && backend.detected_profile !== backend.selected_profile ? `Detected: ${backend.detected_profile}` : "",
     backend.manifest_trust && backend.manifest_trust !== "tuf" && backend.manifest_trust !== "unverified" ? `Manifest trust: ${backend.manifest_trust}` : ""
   ].filter(Boolean);
   const identity = rows.length > 0 ? mutedText(rows.map(identitySpan), "div", "node-backend-runtime") : "";
-  // Unlike every other trust tier, "unverified" pins nothing at all - it is called
-  // out on its own line, not folded into the muted identity row, so it cannot be
-  // mistaken for routine metadata.
-  const unverifiedWarning = backend.manifest_trust === "unverified" ? errorText("Unverified install: no manifest, no digest pinning - installed straight from PyPI", "p", "node-backend-unverified") : "";
-  return html`${identity}${unverifiedWarning}`;
+  const installed = installation ? html`<p class="node-backend-installation">${installation}</p>` : emptyHTML;
+  const unverifiedWarning = backend.manifest_trust === "unverified" ? errorText("Unverified install: the packages come from public package indexes and were not checked against a signed or pinned list", "p", "node-backend-unverified") : "";
+  return html`${installed}${identity}${unverifiedWarning}`;
 }
 
 function identitySpan(value: string): SafeHTML {

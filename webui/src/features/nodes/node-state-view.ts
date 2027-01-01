@@ -7,7 +7,7 @@ import { laneAccent } from "../../domain/lanes";
 import { nodeBackendActionKey, nodeUnloadKey } from "./node-action-keys-data";
 import { mutedText } from "../../ui/text";
 import { lifecycleTone } from "./nodes-data";
-import { renderBackendLifecycle, renderLaunchOptions, renderRuntimeIdentity } from "./node-backend-lifecycle-view";
+import { renderBackendLifecycle, renderInstallationChange, renderLaunchOptions, renderRuntimeIdentity } from "./node-backend-lifecycle-view";
 import { button, linkButton } from "../../ui/buttons";
 
 const backendOrder = ["koboldcpp", "llama-server", "vllm", "sd-server", "whisper-server"];
@@ -107,7 +107,10 @@ function renderBackend(nodeID: string, backend: NodeStateBackend, pendingUnload:
         </div>
       </div>
       ${managedVersion === undefined ? emptyHTML : renderManagedVersion(nodeID, backend, managedVersion)}
-      ${lifecycleState === "ready" ? renderReadyBackend(nodeID, backend, pendingUnload) : renderBackendLifecycle(nodeID, backend, lifecycleState, cancellationPending)}
+      ${lifecycleState === "ready" ? renderReadyBackend(nodeID, backend, pendingUnload) : html`
+        ${renderBackendLifecycle(nodeID, backend, lifecycleState, cancellationPending)}
+        ${backend.loaded_models.length > 0 ? renderLoadedModels(nodeID, backend, pendingUnload) : emptyHTML}
+      `}
     </article>
   `;
 }
@@ -124,9 +127,14 @@ function renderManagedVersion(nodeID: string, backend: NodeStateBackend, version
 function renderReadyBackend(nodeID: string, backend: NodeStateBackend, pendingUnload: string): SafeHTML {
   return html`
     ${renderRuntimeIdentity(backend)}
-    ${backend.loaded_models.length > 0 ? html`<div class="node-loaded-models">${backend.loaded_models.map(model => renderLoadedModel(nodeID, backend.id, model, pendingUnload))}</div>` : mutedText("No loaded models.", "p", "node-state-empty")}
+    ${backend.loaded_models.length > 0 ? renderLoadedModels(nodeID, backend, pendingUnload) : mutedText("No loaded models.", "p", "node-state-empty")}
+    ${renderInstallationChange(nodeID, backend)}
     ${renderLaunchOptions(nodeID, backend)}
   `;
+}
+
+function renderLoadedModels(nodeID: string, backend: NodeStateBackend, pendingUnload: string): SafeHTML {
+  return html`<div class="node-loaded-models">${backend.loaded_models.map(model => renderLoadedModel(nodeID, backend.id, model, pendingUnload))}</div>`;
 }
 
 function renderLoadedModel(nodeID: string, backendID: string, model: NodeStateModelRow, pendingUnload: string): SafeHTML {

@@ -117,20 +117,19 @@ describe("node state view", () => {
     expect(buttons[0]).toContain('data-node-id="node-a"');
   });
 
-  it("renders the exact initialization action for needs-init and retryable failures", () => {
-    const needsInitialization = renderVLLMBackend("needs_init", {selected_profile: "auto"});
-    const retryableFailure = renderVLLMBackend("failed", {error: "import <failed>", retryable: true});
+  it("offers the install for needs-init and retryable failures, without the profile that failed", () => {
+    const needsInitialization = renderVLLMBackend("needs_init");
+    const retryableFailure = renderVLLMBackend("failed", {error: "import <failed>", retryable: true, selected_profile: "broken-profile"});
     const terminalFailure = renderVLLMBackend("failed", {error: "unsupported build", retryable: false});
 
-    expect(needsInitialization).toContain('data-node-backend-init');
-    expect(needsInitialization).toContain('data-profile="auto"');
-    expect(needsInitialization).toContain(">backend needs init</button>");
-    expect(retryableFailure).toContain(">backend needs init</button>");
+    expect(needsInitialization).toMatch(/<button[^>]*data-vllm-install="node-a"[^>]*>Install vLLM<\/button>/);
+    expect(retryableFailure).toContain(">Install vLLM</button>");
     expect(retryableFailure).toContain("import &lt;failed&gt;");
-    expect(terminalFailure).not.toContain("backend needs init");
+    expect(retryableFailure).not.toMatch(/<button[^>]*broken-profile/);
+    expect(terminalFailure).not.toContain("data-vllm-install");
   });
 
-  it("renders initialization progress, disables start, and permits cancellation", () => {
+  it("renders initialization progress, offers no second start, and permits cancellation", () => {
     const html = renderVLLMBackend("initializing", {
       selected_profile: "cuda",
       detected_profile: "nvidia-h100",
@@ -142,8 +141,14 @@ describe("node state view", () => {
     expect(html).toContain("smoke &lt;test&gt;");
     expect(html).toContain('value="1024" max="2048"');
     expect(html).toContain("1.0 KB / 2.0 KB (50%)");
-    expect(html).toMatch(/<button[^>]*disabled>backend needs init<\/button>/);
+    expect(html).not.toContain("data-vllm-install");
     expect(html).toContain("data-node-backend-init-cancel");
+  });
+
+  it("keeps loaded models reachable while another installation is being prepared", () => {
+    const html = renderVLLMBackend("initializing", {loaded_models: [{model_id: "qwen", lane: "text", runtime_id: "vllm-text", generation: 3}]});
+
+    expect(html).toMatch(/data-node-unload[^>]*data-runtime-id="vllm-text"/);
   });
 
   it("disables initialization and cancellation controls while each action is pending", () => {
@@ -161,7 +166,7 @@ describe("node state view", () => {
     const pendingStart = renderNodeStateSnapshot("node-a", needsInitialization, "", "init vllm");
     const pendingCancel = renderNodeStateSnapshot("node-a", initializing, "", "cancel vllm");
 
-    expect(pendingStart).toMatch(/<button[^>]*disabled>backend needs init<\/button>/);
+    expect(pendingStart).not.toContain("data-vllm-install");
     expect(pendingCancel).toContain('data-node-backend-init-cancel data-node-id="node-a" data-backend-id="vllm" disabled>Cancelling...</button>');
   });
 
@@ -174,9 +179,9 @@ describe("node state view", () => {
     expect(ready).toContain("Profile: rocm");
     expect(ready).toContain("No loaded models.");
     expect(unsupported).toContain("Requires Linux &lt;host&gt;");
-    expect(unsupported).not.toContain("data-node-backend-init");
+    expect(unsupported).not.toContain("data-vllm-install");
     expect(missing).toContain("vLLM companion is missing.");
-    expect(missing).not.toContain("data-node-backend-init");
+    expect(missing).not.toContain("data-vllm-install");
   });
 
   it("offers the three offline launch options for vLLM and reflects the stored selection", () => {
