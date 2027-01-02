@@ -12,6 +12,7 @@ import { state } from "../../state/app-state";
 import { loadWebUIs } from "../webuis/webuis";
 import { loadSecurity } from "../security/security";
 import { refreshBackendRuntimes } from "../backend-runtimes/backend-runtimes";
+import { loadWaitingConversions } from "../models/vllm-conversion/waiting-conversions";
 
 export async function refreshAll(): Promise<void> {
   await refreshRouterStatus();
@@ -34,8 +35,9 @@ export async function refreshRouterStatus(): Promise<void> {
 
 export async function refreshInventory(includeFiles = state.activeTab === "models"): Promise<void> {
   state.inventory = await getInventory(includeFiles);
-  const [, imageLinks, textLinks] = await Promise.all([
+  const [, , imageLinks, textLinks] = await Promise.all([
     loadMemoryFit(state.inventory.nodes),
+    loadWaitingConversions(state.inventory.nodes),
     fetchRoutingLinks("image").catch(() => null),
     fetchRoutingLinks("text").catch(() => null)
   ]);

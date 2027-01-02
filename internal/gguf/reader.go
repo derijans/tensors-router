@@ -136,6 +136,7 @@ func (reader *headerReader) array(collected *metadataCollector, key string) erro
 	if count > reader.limits.MaxArrayItems {
 		return ErrLimitExceeded
 	}
+	collected.setArrayLength(key, int64(min(count, math.MaxInt64)))
 	keepIntegers := collected.wantsIntegerArray(key)
 	var sum int64
 	for range count {

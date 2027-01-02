@@ -63,7 +63,8 @@ export const state: AppState = {
     initialized: false,
     columnChoices: {},
     roomForEveryColumn: false,
-    memoryFit: {}
+    memoryFit: {},
+    waitingConversions: []
   },
   benchmark: {
     modelKey: "",

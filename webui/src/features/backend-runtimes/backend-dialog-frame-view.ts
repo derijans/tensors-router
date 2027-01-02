@@ -3,7 +3,7 @@ import { type Attributes } from "../../ui/attributes";
 import { button, closeButton, dialogActions, primaryButton } from "../../ui/buttons";
 import { backendsGroup } from "./backend-button-view";
 
-export function dialogForm(title: string, fields: HTMLValue, submitButtons: readonly SafeHTML[]): SafeHTML {
+export function dialogForm(title: string, fields: HTMLValue, submitButtons: readonly SafeHTML[], dismissLabel = "Cancel"): SafeHTML {
   return html`
     <header class="dialog-head">
       <h2 id="backendRuntimesDialogTitle">${title}</h2>
@@ -11,7 +11,7 @@ export function dialogForm(title: string, fields: HTMLValue, submitButtons: read
     </header>
     <form class="backend-form">
       ${fields}
-      ${dialogActions([button("Cancel", {id: "backendDialogCancel", "data-backend-dialog-close": true}), ...submitButtons])}
+      ${dialogActions([button(dismissLabel, {id: "backendDialogCancel", "data-backend-dialog-close": true}), ...submitButtons])}
     </form>
   `;
 }

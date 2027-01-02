@@ -139,6 +139,24 @@ func (client *Client) CreateJob(ctx context.Context, request CreateJobRequest) (
 	return result, err
 }
 
+func (client *Client) FetchFiles(ctx context.Context, request FileFetchRequest) ([]File, error) {
+	var result []File
+	err := client.call(ctx, "fetch_files", request, &result)
+	return result, err
+}
+
+func (client *Client) QuantizedFrom(ctx context.Context, repository string) (string, error) {
+	var result string
+	err := client.call(ctx, "quantized_from", RepositoryRequest{Repository: repository}, &result)
+	return result, err
+}
+
+func (client *Client) CompleteSnapshot(ctx context.Context, request RepositoryRequest) (CompleteSnapshot, bool, error) {
+	var result snapshotResult
+	err := client.call(ctx, "complete_snapshot", request, &result)
+	return result.Snapshot, result.Found, err
+}
+
 func (client *Client) Job(id string) (DownloadJob, bool, error) {
 	var result jobResult
 	err := client.callWithTimeout("job", idCall{ID: id}, &result, defaultCallTimeout)

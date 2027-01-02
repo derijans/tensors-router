@@ -169,6 +169,30 @@ func (supervisor *SupervisedClient) CreateJob(ctx context.Context, request Creat
 	return client.CreateJob(ctx, request)
 }
 
+func (supervisor *SupervisedClient) FetchFiles(ctx context.Context, request FileFetchRequest) ([]File, error) {
+	client, err := supervisor.active()
+	if err != nil {
+		return nil, err
+	}
+	return client.FetchFiles(ctx, request)
+}
+
+func (supervisor *SupervisedClient) QuantizedFrom(ctx context.Context, repository string) (string, error) {
+	client, err := supervisor.active()
+	if err != nil {
+		return "", err
+	}
+	return client.QuantizedFrom(ctx, repository)
+}
+
+func (supervisor *SupervisedClient) CompleteSnapshot(ctx context.Context, request RepositoryRequest) (CompleteSnapshot, bool, error) {
+	client, err := supervisor.active()
+	if err != nil {
+		return CompleteSnapshot{}, false, err
+	}
+	return client.CompleteSnapshot(ctx, request)
+}
+
 func (supervisor *SupervisedClient) Job(id string) (DownloadJob, bool, error) {
 	client, err := supervisor.active()
 	if err != nil {

@@ -15,6 +15,7 @@ type Metadata struct {
 	ValueLength     int64
 	SlidingWindow   int64
 	DecisionType    string
+	TokenCount      int64
 }
 
 type KVShape struct {
@@ -55,6 +56,7 @@ func (metadata Metadata) KVShape() (KVShape, bool) {
 const (
 	keyArchitecture    = "general.architecture"
 	keySplitCount      = "split.count"
+	keyTokens          = "tokenizer.ggml.tokens"
 	decisionTypeSuffix = ".decision.type"
 )
 
@@ -75,6 +77,7 @@ var architectureIntegerSuffixes = map[string]func(*Metadata, int64){
 type metadataCollector struct {
 	architecture  string
 	splitCount    int64
+	tokenCount    int64
 	integers      map[string]int64
 	decisionTypes map[string]string
 }
@@ -107,6 +110,12 @@ func (collector *metadataCollector) setInteger(key string, value int64) {
 	}
 }
 
+func (collector *metadataCollector) setArrayLength(key string, length int64) {
+	if key == keyTokens {
+		collector.tokenCount = length
+	}
+}
+
 func (collector *metadataCollector) wantsIntegerArray(key string) bool {
 	return architectureSuffix(key+"[]") != ""
 }
@@ -122,7 +131,7 @@ func (collector *metadataCollector) setIntegerArraySum(key string, sum int64, co
 }
 
 func (collector *metadataCollector) metadata() Metadata {
-	metadata := Metadata{Architecture: collector.architecture, SplitCount: collector.splitCount}
+	metadata := Metadata{Architecture: collector.architecture, SplitCount: collector.splitCount, TokenCount: collector.tokenCount}
 	prefix := collector.architecture
 	if prefix == "" {
 		return metadata

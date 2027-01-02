@@ -1,4 +1,4 @@
-import type { NodeMemoryFit, AnalyticsQuery, AnalyticsResponse, LoadCaptureAttempt, LoadCaptureDetailResponse, LoadCaptureListResponse, LoadCaptureOutputChunk, LoadCaptureQuery, LoadErrorRecord, BenchmarkRecord, BenchmarkSection, BenchmarkType, DownloadCapabilitiesResponse, DownloadLibraryResponse, DownloadPlan, InventoryResponse, NodeState, RouterProcessStatus, RoutingLane, RoutingLinksResponse, SecuritySummary, WebUICatalogResponse, BackendRuntimesResponse } from "../api";
+import type { NodeMemoryFit, AnalyticsQuery, AnalyticsResponse, LoadCaptureAttempt, LoadCaptureDetailResponse, LoadCaptureListResponse, LoadCaptureOutputChunk, LoadCaptureQuery, LoadErrorRecord, BenchmarkRecord, BenchmarkSection, BenchmarkType, DownloadCapabilitiesResponse, DownloadLibraryResponse, DownloadPlan, InventoryResponse, NodeState, RouterProcessStatus, RoutingLane, RoutingLinksResponse, SecuritySummary, WaitingConversion, WebUICatalogResponse, BackendRuntimesResponse } from "../api";
 import type { ModelColumnChoices } from "../../features/models/model-columns-data";
 import type { ConversionWarning, OperationStatus, OverviewPeriod } from "./common";
 import type { ConstructorDraft, CookMode, PaletteName, PalettePayload, SimpleCookDraft } from "./cook";
@@ -59,6 +59,7 @@ export interface AppState {
     columnChoices: ModelColumnChoices;
     roomForEveryColumn: boolean;
     memoryFit: Record<string, NodeMemoryFit>;
+    waitingConversions: WaitingConversion[];
   };
   benchmark: {
     modelKey: string;

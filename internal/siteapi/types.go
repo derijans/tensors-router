@@ -82,7 +82,12 @@ type NodeInventory struct {
 	Files          []inventory.FileRecord `json:"files"`
 	BuildVersion   string                 `json:"build_version,omitempty"`
 	APICertificate *APICertificateState   `json:"api_certificate,omitempty"`
+	VLLM           *NodeVLLM              `json:"vllm,omitempty"`
 	Error          string                 `json:"error,omitempty"`
+}
+
+type NodeVLLM struct {
+	Ready bool `json:"ready"`
 }
 
 type NodeState struct {

@@ -158,3 +158,40 @@ tr.row-disabled td {
   gap: var(--gap-sm);
   font-size: 12px;
 }
+
+.conversion-fields,
+.conversion-guide {
+  display: grid;
+  gap: var(--gap-sm);
+  min-width: 0;
+}
+
+.conversion-fields {
+  padding-left: 24px;
+}
+
+.conversion-fields p,
+.conversion-guide p {
+  margin: 0;
+}
+
+.conversion-formats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--gap-sm) var(--gap);
+  font-size: 13px;
+}
+
+.conversion-formats dd {
+  margin: 0;
+}
+
+.conversion-lines,
+.conversion-files {
+  display: grid;
+  gap: var(--gap-sm);
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

@@ -30,6 +30,7 @@ import (
 	"tensors-router/internal/offloadsettings"
 	"tensors-router/internal/proxy/backendruntimes"
 	"tensors-router/internal/proxy/downloads"
+	"tensors-router/internal/proxy/vllmconvert"
 	"tensors-router/internal/proxy/vllminstall"
 	"tensors-router/internal/recipes"
 	"tensors-router/internal/routinggroups"
@@ -130,6 +131,7 @@ type ServiceConfig struct {
 	BackendRuntimes           backendruntimes.Config
 	VLLM                      vllm.Service
 	VLLMUnavailableReason     string
+	VLLMDataDir               string
 	VLLMInstallSettings       func() vllm.InstallSettings
 	VLLMDynamicLoRAEnabled    bool
 	VLLMEEPEnabled            bool
@@ -204,6 +206,7 @@ type Service struct {
 	backendReplacer           *backendReplacer
 	backendRuntimes           *backendruntimes.Component
 	vllmInstall               *vllminstall.Component
+	vllmConvert               *vllmconvert.Component
 	vllm                      vllm.Service
 	vllmUnavailableReason     string
 	vllmDynamicLoRAEnabled    bool

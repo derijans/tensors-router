@@ -152,3 +152,7 @@ func cloneGenerationDefaults(defaults []GenerationDefault) []GenerationDefault {
 	}
 	return cloned
 }
+
+func ConfiguredSamplerDefaults(value json.RawMessage) map[string]json.RawMessage {
+	return llamaGenerationDefaults(parseGenerationDefaultsLikeKoboldCpp(value))
+}

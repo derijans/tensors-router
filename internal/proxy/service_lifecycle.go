@@ -16,6 +16,7 @@ import (
 	"tensors-router/internal/memoryfit"
 	"tensors-router/internal/proxy/backendruntimes"
 	"tensors-router/internal/proxy/downloads"
+	"tensors-router/internal/proxy/vllmconvert"
 	"tensors-router/internal/proxy/vllminstall"
 	"tensors-router/internal/transportbody"
 )
@@ -125,13 +126,16 @@ func NewService(config ServiceConfig) *Service {
 	service.backendReplacer = newBackendReplacer(service, config.DrainTimeout, logger)
 	service.backendRuntimes = backendruntimes.New(nodeBackendsDeps{service: service}, config.BackendRuntimes, service.transportLimits.MaxRequestBytes, logger)
 	service.vllmInstall = vllminstall.New(nodeBackendsDeps{service: service}, config.VLLM, config.VLLMInstallSettings, logger)
+	service.vllmConvert = vllmconvert.New(vllmConvertDeps{nodeBackendsDeps{service: service}}, vllmconvert.Options{
+		DataDir: config.VLLMDataDir, VLLM: config.VLLM, Downloader: config.Downloader, DownloaderUnavailable: config.DownloaderCapability.Reason,
+	}, logger)
 	service.idleUnloads = newIdleUnloader(service, logger, service.metrics.idleUnloaded)
 	service.weightResidency = newImageWeightResidency(service)
 	service.installStoredRoutingLinks(context.Background())
 	service.guardians = newGuardianDirectory(config.GuardianModels)
 	service.installStoredGuardianModels(context.Background())
 	service.reloadLendingSettings(context.Background())
-	service.routes = newRouteTable(service.requireClusterToken, service.controlRoutes(), service.siteRoutes(), service.nodeRoutes(), service.downloads.Routes(), service.benchmarks.routes(), service.assets.routes(), service.webUI.routes(), service.metricsRoutes(), service.memoryFitRoutes(), service.security.routes(), service.security.nodeRoutes(), service.securityNodes.routes(), service.backendRuntimes.Routes(), service.vllmInstall.Routes())
+	service.routes = newRouteTable(service.requireClusterToken, service.controlRoutes(), service.siteRoutes(), service.nodeRoutes(), service.downloads.Routes(), service.benchmarks.routes(), service.assets.routes(), service.webUI.routes(), service.metricsRoutes(), service.memoryFitRoutes(), service.security.routes(), service.security.nodeRoutes(), service.securityNodes.routes(), service.backendRuntimes.Routes(), service.vllmInstall.Routes(), service.vllmConvert.Routes())
 	return service
 }
 
@@ -333,7 +337,7 @@ func (service *Service) Close(ctx context.Context) error {
 	err := errors.Join(service.backendReplacer.close(ctx), service.idleUnloads.close(ctx))
 	service.weightResidency.close()
 	err = errors.Join(err, service.scheduler.close(ctx))
-	err = errors.Join(err, service.assets.close(ctx))
+	err = errors.Join(err, service.assets.close(ctx), service.vllmConvert.Close(ctx))
 	service.vllmResponses.close()
 	service.modelStateMu.Lock()
 	for _, cancel := range service.pendingModelUnloads {

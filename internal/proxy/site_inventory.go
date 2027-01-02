@@ -49,6 +49,7 @@ func (service *Service) localNodeInventory(ctx context.Context, includeFiles boo
 		Files:          files,
 		BuildVersion:   buildinfo.Current().Version,
 		APICertificate: service.security.reportedAPICertificate(ctx),
+		VLLM:           service.vllmAvailability(ctx),
 	}, nil
 }
 

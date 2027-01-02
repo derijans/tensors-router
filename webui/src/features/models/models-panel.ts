@@ -21,6 +21,8 @@ import { checkbox, labelledToggle } from "../../ui/form";
 import { modelsElements } from "./models-elements";
 import { lookupOr } from "../../lib/collections";
 import { button } from "../../ui/buttons";
+import { conversionOffered, unfinished } from "./vllm-conversion/vllm-conversion-data";
+import { waitingNotices } from "./vllm-conversion/vllm-conversion-view";
 
 export function renderModelsPanel(models: Model[], nodes: NodeInventory[]): void {
   fillSelectWithAll(modelsElements.modelBackendFilter, "All backends", modelBackends(models), state.models.backendFilter);
@@ -33,13 +35,13 @@ export function renderModelsPanel(models: Model[], nodes: NodeInventory[]): void
     capability: state.models.capabilityFilter
   });
   modelsElements.modelsRowCount.textContent = `${filtered.length} of ${models.length} models`;
-  setHTML(modelsElements.modelsScanNotices, inventoryScanNotices(nodes));
+  setHTML(modelsElements.modelsScanNotices, html`${inventoryScanNotices(nodes)}${waitingNotices(unfinished(state.models.waitingConversions))}`);
   const decisionDefaults = decisionDefaultStatus(models);
   const columns = visibleModelColumns(state.models.columnChoices, state.models.roomForEveryColumn);
   setHTML(modelsElements.modelColumnsList, columnChoicesMarkup(columns));
   setHTML(modelsElements.modelsTableHead, html`<tr>${columns.map(columnHeader)}</tr>`);
   setHTML(modelsElements.modelsTable, filtered.length > 0
-    ? html`${filtered.map(model => modelRow(model, columns, decisionDefaults))}`
+    ? html`${filtered.map(model => modelRow(model, columns, decisionDefaults, nodes))}`
     : emptyTableRow("No models match the current filters.", columns.length));
 }
 
@@ -61,16 +63,16 @@ function columnChoice(column: typeof modelColumns[number], checked: boolean): Sa
 
 type DecisionDefaults = ReadonlyMap<string, DecisionDefaultStatus>;
 
-function modelRow(model: Model, columns: readonly ModelColumnKey[], decisionDefaults: DecisionDefaults): SafeHTML {
-  return html`<tr class="${model.disabled ? "row-disabled" : ""}">${columns.map(column => modelCellElement(model, column, decisionDefaults))}</tr>`;
+function modelRow(model: Model, columns: readonly ModelColumnKey[], decisionDefaults: DecisionDefaults, nodes: readonly NodeInventory[]): SafeHTML {
+  return html`<tr class="${model.disabled ? "row-disabled" : ""}">${columns.map(column => modelCellElement(model, column, decisionDefaults, nodes))}</tr>`;
 }
 
-function modelCellElement(model: Model, column: ModelColumnKey, decisionDefaults: DecisionDefaults): SafeHTML {
-  return html`<td class="column-${column}">${modelCell(model, column, decisionDefaults)}</td>`;
+function modelCellElement(model: Model, column: ModelColumnKey, decisionDefaults: DecisionDefaults, nodes: readonly NodeInventory[]): SafeHTML {
+  return html`<td class="column-${column}">${modelCell(model, column, decisionDefaults, nodes)}</td>`;
 }
 
 
-function modelCell(model: Model, column: ModelColumnKey, decisionDefaults: DecisionDefaults): SafeHTML | string {
+function modelCell(model: Model, column: ModelColumnKey, decisionDefaults: DecisionDefaults, nodes: readonly NodeInventory[]): SafeHTML | string {
   const enabled = !model.disabled;
   const operationGroup = `model-state-${model.node_id}-${model.local_id}`;
   switch (column) {
@@ -97,7 +99,7 @@ function modelCell(model: Model, column: ModelColumnKey, decisionDefaults: Decis
     case "separate":
       return separateCell(model, operationGroup);
     case "actions":
-      return button("Load", {"data-operation-group": operationGroup, "data-load-config": model.public_id || model.local_id, disabled: !enabled, "data-unavailable": !enabled});
+      return html`<div class="cell-stack">${button("Load", {"data-operation-group": operationGroup, "data-load-config": model.public_id || model.local_id, disabled: !enabled, "data-unavailable": !enabled})}${conversionOffered(model, nodes) ? button("Convert to vLLM", {"data-convert-node": model.node_id, "data-convert-id": model.local_id}) : emptyHTML}</div>`;
   }
 }
 

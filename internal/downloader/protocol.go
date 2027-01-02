@@ -130,6 +130,25 @@ func dispatchWorkerRequest(ctx context.Context, manager *Manager, request protoc
 			return nil, err
 		}
 		return manager.CreateJob(ctx, value)
+	case "fetch_files":
+		var value FileFetchRequest
+		if err := decodePayload(request.Payload, &value); err != nil {
+			return nil, err
+		}
+		return manager.FetchFiles(ctx, value)
+	case "quantized_from":
+		var value RepositoryRequest
+		if err := decodePayload(request.Payload, &value); err != nil {
+			return nil, err
+		}
+		return manager.QuantizedFrom(ctx, value.Repository)
+	case "complete_snapshot":
+		var value RepositoryRequest
+		if err := decodePayload(request.Payload, &value); err != nil {
+			return nil, err
+		}
+		snapshot, found, err := manager.CompleteSnapshot(ctx, value)
+		return snapshotResult{Snapshot: snapshot, Found: found}, err
 	case "job":
 		var value idCall
 		if err := decodePayload(request.Payload, &value); err != nil {
@@ -175,6 +194,11 @@ type searchCall struct {
 
 type idCall struct {
 	ID string `json:"id"`
+}
+
+type snapshotResult struct {
+	Snapshot CompleteSnapshot `json:"snapshot"`
+	Found    bool             `json:"found"`
 }
 
 type jobResult struct {

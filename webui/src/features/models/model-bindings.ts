@@ -14,6 +14,7 @@ import { onTabActivation } from "../shell/navigation";
 import { state } from "../../state/app-state";
 import { runTask } from "../shell/tasks";
 import { modelsElements } from "./models-elements";
+import { openConversion, openWaitingConversion } from "./vllm-conversion/vllm-conversion-dialog";
 
 export function bindModels(): void {
   onTabActivation(tab => {
@@ -37,6 +38,12 @@ export function bindModels(): void {
     }
   });
   modelsElements.modelsTable.addEventListener("click", handleModelRowClick);
+  modelsElements.modelsScanNotices.addEventListener("click", event => {
+    const {waitingConversion, waitingNode} = elementTarget(event)?.dataset ?? {};
+    if (waitingConversion && waitingNode) {
+      openWaitingConversion(waitingNode, waitingConversion);
+    }
+  });
   modelsElements.modelsTable.addEventListener("change", handleModelEnabledChange);
   modelsElements.filesTable.addEventListener("click", event => {
     const target = elementTarget(event);
@@ -136,6 +143,11 @@ function handleModelRowClick(event: Event): void {
       "models",
       "Loading routing links"
     );
+    return;
+  }
+  const {convertNode, convertId} = target?.dataset ?? {};
+  if (convertNode && convertId) {
+    runTask(() => openConversion(convertNode, convertId), `convert-${convertNode}-${convertId}`, "models", "Reading the config…");
     return;
   }
   const separateNode = target?.dataset.separateNode;

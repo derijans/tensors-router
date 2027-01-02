@@ -46,6 +46,7 @@ func (runtime *serveRuntime) startRouter(shutdownRequested chan<- struct{}) {
 	runtime.router = proxy.NewService(runtime.serviceConfig(fileRoots, shutdownRequested))
 	runtime.backendManagement.ConnectRuntimes(runtime.router)
 	runtime.backendManagement.StartUpdateChecks()
+	runtime.router.ResumeVLLMConversions()
 	runtime.router.RecordInvalidMCPConfigs(runtime.invalidMCPConfigs)
 	runtime.router.RecordConfigWarnings(append(append(append([]string{}, runtime.cfg.Warnings...), runtime.stores.handle.Warnings()...), runtime.credentials.warnings...))
 }
@@ -104,6 +105,7 @@ func (runtime *serveRuntime) serviceConfig(fileRoots []string, shutdownRequested
 		DownloaderCapability:      runtime.downloaderCapability,
 		VLLM:                      runtime.vllm,
 		VLLMUnavailableReason:     runtime.vllmUnavailableReason,
+		VLLMDataDir:               vllmClientConfig(runtime.arguments.configPath, cfg.VLLM).DataDir,
 		VLLMInstallSettings:       runtime.vllmInstallSettings,
 		VLLMDynamicLoRAEnabled:    cfg.VLLM.DynamicLoRAEnabled,
 		VLLMEEPEnabled:            cfg.VLLM.EEPEnabled,

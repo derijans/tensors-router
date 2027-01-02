@@ -28,7 +28,7 @@ func (route apiRoute) matches(r *http.Request) bool {
 	return r.URL.Path == route.path
 }
 
-var apiRoutes = slices.Concat(generalRoutes, backendRuntimeRoutes)
+var apiRoutes = slices.Concat(generalRoutes, backendRuntimeRoutes, vllmConversionRoutes)
 
 var generalRoutes = []apiRoute{
 	handled("/api/session", (*Server).handleSession, http.MethodGet),
