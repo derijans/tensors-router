@@ -50,7 +50,7 @@ func (writer Writer) composedConfig(components []Component, options Options) (ma
 		setJSONBool(body, "nomodel", true)
 	}
 	applyOptions(body, options)
-	if err := validateComposedVLLMConfig(body, components); err != nil {
+	if err := writer.validateComposedVLLMConfig(body, components); err != nil {
 		return nil, "", err
 	}
 	if err := validateComposedRuntimeConfig(body); err != nil {

@@ -54,11 +54,12 @@ func (service *Service) writeLocalCookConfig(ctx context.Context, request cook.N
 		return cook.ConfigResult{}, err
 	}
 	writer := cook.Writer{
-		ConfigDir: service.configDir,
-		FileRoots: service.assets.fileRoots,
-		Catalog:   service.catalog,
-		NodeID:    service.nodeID,
-		NodeURL:   service.nodeURL,
+		ConfigDir:          service.configDir,
+		FileRoots:          service.assets.fileRoots,
+		Catalog:            service.catalog,
+		NodeID:             service.nodeID,
+		NodeURL:            service.nodeURL,
+		DefaultBackendMode: service.backendMode,
 	}
 	if request.DryRun {
 		return writer.Preview(request)

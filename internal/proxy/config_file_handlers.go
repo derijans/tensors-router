@@ -12,7 +12,6 @@ import (
 	"tensors-router/internal/atomicfile"
 	"tensors-router/internal/cluster"
 	"tensors-router/internal/cook"
-	"tensors-router/internal/mcp"
 	"tensors-router/internal/openai"
 	"tensors-router/internal/siteapi"
 )
@@ -354,7 +353,7 @@ func (service *Service) saveLocalConfigFile(request siteapi.ConfigFileRequest, d
 	if err != nil {
 		return siteapi.ConfigFileResponse{}, err
 	}
-	if err := mcp.Validate(content, service.backendMode); err != nil {
+	if err := validateConfigFile(content, options, service.backendMode); err != nil {
 		return siteapi.ConfigFileResponse{}, err
 	}
 	if !dryRun {

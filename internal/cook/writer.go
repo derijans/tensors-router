@@ -20,11 +20,12 @@ type ModelCatalog interface {
 }
 
 type Writer struct {
-	ConfigDir string
-	FileRoots []string
-	Catalog   ModelCatalog
-	NodeID    string
-	NodeURL   string
+	ConfigDir          string
+	FileRoots          []string
+	Catalog            ModelCatalog
+	NodeID             string
+	NodeURL            string
+	DefaultBackendMode string
 }
 
 func (writer Writer) Preview(request NodeConfigRequest) (ConfigResult, error) {
@@ -148,8 +149,11 @@ func (writer Writer) reusableConfig(components []Component) (bool, ConfigResult,
 	}, nil
 }
 
-func validateComposedVLLMConfig(body map[string]json.RawMessage, components []Component) error {
-	mode := rawJSONString(body[backendmode.Key])
+func (writer Writer) validateComposedVLLMConfig(body map[string]json.RawMessage, components []Component) error {
+	mode := backendmode.Normalize(rawJSONString(body[backendmode.Key]))
+	if mode == "" {
+		mode = writer.DefaultBackendMode
+	}
 	if mode != backendmode.VLLM {
 		return nil
 	}
@@ -165,8 +169,14 @@ func validateComposedVLLMConfig(body map[string]json.RawMessage, components []Co
 	if err != nil {
 		return err
 	}
-	_, err = vllm.ParseModelConfig(content)
-	return err
+	if _, err := vllm.ParseModelConfig(content); err != nil {
+		return err
+	}
+	metadata, err := catalog.DecodeRuntimeConfig(content)
+	if err == nil && metadata.MCPEnabled {
+		return vllm.ErrMCPUnsupported
+	}
+	return nil
 }
 
 func (writer Writer) configBody(component Component) (map[string]json.RawMessage, error) {
