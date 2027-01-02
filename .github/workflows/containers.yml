@@ -209,7 +209,8 @@ jobs:
               docker image inspect "$image" --format '{{json .Config.ExposedPorts}}' | jq -e 'keys == ["8080/tcp"]' >/dev/null || fail "unexpected ExposedPorts"
               docker image inspect "$image" --format '{{json .Config.Entrypoint}}' | jq -e '. == ["tensors-router", "serve", "--config", "/config/config.yaml"]' >/dev/null || fail "unexpected Entrypoint"
             fi
-            banned_tools="pip gcc g++ cc make cmake nvcc"
+            banned_tools="pip make cmake nvcc"
+            [[ "$TARGET" == vllm-* ]] || banned_tools="$banned_tools gcc g++ cc"
             [[ "$TARGET" == *-rocm ]] || banned_tools="$banned_tools hipcc clang"
             docker run --rm --platform "$platform" -e BANNED_TOOLS="$banned_tools" --entrypoint /bin/sh "$image" -c '
               set -e
@@ -235,6 +236,13 @@ jobs:
             if [[ "$TARGET" == vllm-* ]]; then
               docker image inspect "$image" --format '{{json .Config.Volumes}}' | jq -e 'keys == ["/data/vllm", "/models"]' >/dev/null || fail "unexpected Config.Volumes"
               docker run --rm --platform "$platform" --entrypoint /bin/sh "$image" -c 'test -x /usr/local/bin/tensor-router-vllm' || fail "missing /usr/local/bin/tensor-router-vllm"
+              docker run --rm --platform "$platform" --entrypoint /bin/sh "$image" -c 'command -v gcc' || fail "missing gcc, which vLLM calls on GPUs"
+              docker run --rm --platform "$platform" --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:size=64m,mode=1777 --entrypoint /bin/sh "$image" -ec '
+                cd /data/vllm
+                printf "#include <omp.h>\n#include <vector>\nint main() { return std::vector<int>(omp_get_max_threads()).empty(); }\n" > compile-check.cpp
+                g++ -O3 -fopenmp compile-check.cpp -o compile-check
+                ./compile-check
+              ' || fail "g++ cannot build and run a program under the Compose restrictions"
             else
               docker run --rm --platform "$platform" --entrypoint /bin/sh "$image" -c 'test ! -e /usr/local/bin/tensor-router-vllm' || fail "unexpected /usr/local/bin/tensor-router-vllm present"
             fi

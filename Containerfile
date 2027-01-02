@@ -68,7 +68,7 @@ STOPSIGNAL SIGTERM
 FROM ubuntu:24.04@sha256:561618e2c15bf2397621dd04f96926663a3b5616c189cf7e38db7e82f5c538ea AS runtime-vllm
 RUN apt-get update \
     && apt-get dist-upgrade --yes \
-    && apt-get install --yes --no-install-recommends ca-certificates libgomp1 libnuma1 tzdata ffmpeg \
+    && apt-get install --yes --no-install-recommends ca-certificates g++ libgomp1 libnuma1 tzdata ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && { getent group video >/dev/null || groupadd --system video; } \
     && { getent group render >/dev/null || groupadd --system render; } \
@@ -154,6 +154,16 @@ ENV LD_LIBRARY_PATH="/opt/rocm/lib:/opt/rocm/lib64"
 WORKDIR /data
 STOPSIGNAL SIGTERM
 
+FROM runtime-cuda AS runtime-vllm-cuda
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM runtime-rocm AS runtime-vllm-rocm
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends g++ \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM runtime-cpu AS node
 COPY --from=go-builder-musl /output/tensors-router /usr/local/bin/tensors-router
 COPY --from=go-builder-musl /output/tensor-router-downloader /usr/local/bin/tensor-router-downloader
@@ -203,7 +213,7 @@ USER tensors
 EXPOSE 8080 8443 8444
 ENTRYPOINT ["tensor-router-webui", "--config", "/config/webui.yaml"]
 
-FROM runtime-cuda AS vllm-node-cuda
+FROM runtime-vllm-cuda AS vllm-node-cuda
 COPY --from=go-builder-glibc /output/tensors-router /usr/local/bin/tensors-router
 COPY --from=go-builder-glibc /output/tensor-router-downloader /usr/local/bin/tensor-router-downloader
 COPY --from=go-builder-glibc /output/tensor-router-vllm /usr/local/bin/tensor-router-vllm
@@ -212,7 +222,7 @@ USER tensors
 EXPOSE 8080
 ENTRYPOINT ["tensors-router", "serve", "--config", "/config/config.yaml"]
 
-FROM runtime-cuda AS vllm-webui-cuda
+FROM runtime-vllm-cuda AS vllm-webui-cuda
 COPY --from=go-builder-glibc /output/tensors-router /usr/local/bin/tensors-router
 COPY --from=go-builder-glibc /output/tensor-router-webui /usr/local/bin/tensor-router-webui
 COPY --from=go-builder-glibc /output/tensor-router-downloader /usr/local/bin/tensor-router-downloader
@@ -237,7 +247,7 @@ USER tensors
 EXPOSE 8080 8443 8444
 ENTRYPOINT ["tensor-router-webui", "--config", "/config/webui.yaml"]
 
-FROM runtime-rocm AS vllm-node-rocm
+FROM runtime-vllm-rocm AS vllm-node-rocm
 COPY --from=go-builder-glibc /output/tensors-router /usr/local/bin/tensors-router
 COPY --from=go-builder-glibc /output/tensor-router-downloader /usr/local/bin/tensor-router-downloader
 COPY --from=go-builder-glibc /output/tensor-router-vllm /usr/local/bin/tensor-router-vllm
@@ -246,7 +256,7 @@ USER tensors
 EXPOSE 8080
 ENTRYPOINT ["tensors-router", "serve", "--config", "/config/config.yaml"]
 
-FROM runtime-rocm AS vllm-webui-rocm
+FROM runtime-vllm-rocm AS vllm-webui-rocm
 COPY --from=go-builder-glibc /output/tensors-router /usr/local/bin/tensors-router
 COPY --from=go-builder-glibc /output/tensor-router-webui /usr/local/bin/tensor-router-webui
 COPY --from=go-builder-glibc /output/tensor-router-downloader /usr/local/bin/tensor-router-downloader
