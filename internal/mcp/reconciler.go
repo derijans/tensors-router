@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ const routerMCPDirectory = ".router-mcp"
 const (
 	BackendKobold = "kobold"
 	BackendLlama  = "llama_sdcpp"
+	BackendVLLM   = "vllm"
 )
 
 type Config struct {
@@ -36,6 +38,19 @@ type Result struct {
 	Enabled     bool
 	ServersPath string
 	OverlayPath string
+}
+
+type InvalidConfigError struct {
+	Filename string
+	Err      error
+}
+
+func (invalid InvalidConfigError) Error() string {
+	return fmt.Sprintf("MCP settings of model config %q are invalid: %v", invalid.Filename, invalid.Err)
+}
+
+func (invalid InvalidConfigError) Unwrap() error {
+	return invalid.Err
 }
 
 func (reconciler *Reconciler) Enabled() bool {
@@ -72,25 +87,32 @@ func (reconciler *Reconciler) Reconcile(filename string, backend string) (Result
 	return reconciler.reconcileLocked(filename, backend)
 }
 
-func (reconciler *Reconciler) ReconcileAll(backend string) error {
+func (reconciler *Reconciler) ReconcileAll(backend string) ([]InvalidConfigError, error) {
 	reconciler.mu.Lock()
 	defer reconciler.mu.Unlock()
 	entries, err := os.ReadDir(reconciler.configDir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil
+			return nil, nil
 		}
-		return err
+		return nil, err
 	}
+	var invalidConfigs []InvalidConfigError
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".kcpps") || strings.HasPrefix(entry.Name(), routerMCPDirectory) {
 			continue
 		}
-		if _, err := reconciler.reconcileLocked(entry.Name(), backend); err != nil {
-			return err
+		_, err := reconciler.reconcileLocked(entry.Name(), backend)
+		var invalid InvalidConfigError
+		if errors.As(err, &invalid) {
+			invalidConfigs = append(invalidConfigs, invalid)
+			continue
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return invalidConfigs, nil
 }
 
 func (reconciler *Reconciler) Remove(filename string) error {
@@ -111,18 +133,18 @@ func Validate(content []byte, fallbackBackend string) error {
 func (reconciler *Reconciler) reconcileLocked(filename string, backend string) (Result, error) {
 	target, stem, err := reconciler.configTarget(filename)
 	if err != nil {
-		return Result{}, err
+		return Result{}, InvalidConfigError{Filename: filename, Err: err}
 	}
 	if !reconciler.enabled {
 		return Result{}, reconciler.removeArtifacts(stem, filename)
 	}
 	content, err := os.ReadFile(target)
 	if err != nil {
-		return Result{}, err
+		return Result{}, InvalidConfigError{Filename: filename, Err: err}
 	}
 	servers, enabled, effectiveBackend, err := decodeServers(content, backend)
 	if err != nil {
-		return Result{}, err
+		return Result{}, InvalidConfigError{Filename: filename, Err: err}
 	}
 	if !enabled {
 		return Result{}, reconciler.removeArtifacts(stem, filename)

@@ -11,6 +11,7 @@ import (
 
 	"tensors-router/internal/backenddiagnostic"
 	"tensors-router/internal/loaderrors"
+	"tensors-router/internal/mcp"
 	"tensors-router/internal/openai"
 )
 
@@ -34,6 +35,12 @@ func (service *Service) recordLoadError(input loaderrors.RecordInput) {
 	}
 	if err := service.loadErrorStore.Record(context.Background(), input); err != nil {
 		service.logger.Printf("load error store rejected a %s record from %s: %v", input.Phase, input.Source, err)
+	}
+}
+
+func (service *Service) RecordInvalidMCPConfigs(invalidConfigs []mcp.InvalidConfigError) {
+	for _, invalid := range invalidConfigs {
+		service.recordLoadErrorFromErr(loaderrors.PhaseConfigParse, "mcp.startup", invalid.Filename, invalid)
 	}
 }
 

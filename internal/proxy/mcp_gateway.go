@@ -15,6 +15,7 @@ import (
 	"tensors-router/internal/cluster"
 	"tensors-router/internal/mcp"
 	"tensors-router/internal/openai"
+	"tensors-router/internal/vllm"
 )
 
 const mcpClusterRequestTimeout = 3 * time.Minute
@@ -59,6 +60,10 @@ func (service *Service) handleClusterMCP(w http.ResponseWriter, r *http.Request,
 	modelBackendMode, err := service.clusterModelBackendMode(model)
 	if err != nil {
 		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
+	if modelBackendMode == BackendModeVLLM {
+		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", vllm.ErrMCPUnsupported.Error())
 		return
 	}
 	route, release, ok := service.registry.AcquireMCP(publicID, service.localBackendAvailableForRoute(r.Context(), modelBackendMode, readinessText))
@@ -118,6 +123,10 @@ func (service *Service) handleLocalMCP(w http.ResponseWriter, r *http.Request, m
 	backendMode, err := service.catalogModelBackendMode(model)
 	if err != nil {
 		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
+	if backendMode == BackendModeVLLM {
+		openai.WriteError(w, http.StatusBadRequest, "invalid_request_error", vllm.ErrMCPUnsupported.Error())
 		return
 	}
 	modelContext, cancel := context.WithTimeout(r.Context(), modelOperationTimeout)

@@ -19,9 +19,14 @@ func (runtime *serveRuntime) startMCP() error {
 	if err != nil {
 		return err
 	}
-	if err := reconciler.ReconcileAll(cfg.Backend.Mode); err != nil {
+	invalidConfigs, err := reconciler.ReconcileAll(cfg.Backend.Mode)
+	if err != nil {
 		return err
 	}
+	for _, invalid := range invalidConfigs {
+		runtime.startupLogger.Printf("model config fault, startup continues: %v", invalid)
+	}
+	runtime.invalidMCPConfigs = invalidConfigs
 	runtime.mcpReconciler = reconciler
 	if cfg.MCP.Enabled {
 		runtime.mcpGateway = mcp.NewGateway(mcp.GatewayConfig{

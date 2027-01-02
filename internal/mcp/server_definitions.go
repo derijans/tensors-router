@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/url"
 	"strings"
+
+	"tensors-router/internal/vllm"
 )
 
 func decodeServers(content []byte, backend string) ([]server, bool, string, error) {
@@ -24,12 +26,15 @@ func decodeServers(content []byte, backend string) ([]server, bool, string, erro
 	if configuredBackend, exists := root["backend_mode"].(string); exists && configuredBackend != "" {
 		backend = configuredBackend
 	}
-	if backend != BackendKobold && backend != BackendLlama {
-		return nil, false, "", fmt.Errorf("backend mode is invalid")
-	}
 	enabled, err := mcpEnabled(root)
 	if err != nil {
 		return nil, false, "", err
+	}
+	if backend == BackendVLLM {
+		return nil, false, backend, refuseMCPOnVLLM(enabled)
+	}
+	if backend != BackendKobold && backend != BackendLlama {
+		return nil, false, "", fmt.Errorf("backend mode is invalid")
 	}
 	rawServers, exists := root["mcp_servers"]
 	if !exists {
@@ -40,6 +45,13 @@ func decodeServers(content []byte, backend string) ([]server, bool, string, erro
 		return nil, false, "", err
 	}
 	return servers, enabled, backend, nil
+}
+
+func refuseMCPOnVLLM(enabled bool) error {
+	if enabled {
+		return vllm.ErrMCPUnsupported
+	}
+	return nil
 }
 
 func mcpEnabled(root map[string]any) (bool, error) {

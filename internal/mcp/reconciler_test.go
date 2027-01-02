@@ -89,8 +89,8 @@ func TestReconcileAllSkipsLegacyValidationWhenGloballyDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := disabledReconciler.ReconcileAll(BackendKobold); err != nil {
-		t.Fatal(err)
+	if invalid, err := disabledReconciler.ReconcileAll(BackendKobold); err != nil || len(invalid) != 0 {
+		t.Fatalf("invalid = %v, error = %v", invalid, err)
 	}
 	for _, path := range []string{result.ServersPath, result.OverlayPath} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {

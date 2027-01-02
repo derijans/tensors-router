@@ -26,13 +26,14 @@ type serveRuntime struct {
 	startupLogger *log.Logger
 	logger        *log.Logger
 
-	mcpReconciler *mcp.Reconciler
-	mcpGateway    *mcp.Gateway
-	catalog       *catalog.Catalog
-	assetIndex    *modelassets.Index
-	stores        serveStores
-	credentials   serveCredentials
-	registry      *routercluster.Registry
+	mcpReconciler     *mcp.Reconciler
+	mcpGateway        *mcp.Gateway
+	invalidMCPConfigs []mcp.InvalidConfigError
+	catalog           *catalog.Catalog
+	assetIndex        *modelassets.Index
+	stores            serveStores
+	credentials       serveCredentials
+	registry          *routercluster.Registry
 
 	backendSettings   *backendsettings.Manager
 	backendManagement *backendmanagement.Manager
