@@ -36,6 +36,7 @@ Causes that the install dialog names:
 | Installing from public package indexes is turned off | [Allow unverified installs](vLLM#allowing-unverified-installs) |
 | Needs glibc 2.39 or newer | CPU packages need Ubuntu 24.04, Debian 13 or newer. CUDA and ROCm work with older systems |
 | Needs `libnuma.so.1` | Install `libnuma1` (Debian, Ubuntu) or `numactl-libs` (Fedora, RHEL) |
+| Needs `g++` | vLLM compiles code on the CPU when it loads a model. Install `g++` (Debian, Ubuntu) or `gcc-c++` (Fedora, RHEL). vLLM images up to v0.8.0 do not contain it; use a newer image |
 | Not enough free space | Free space in `vllm.data_dir`. During a change the old installation is still there |
 | This router installs vLLM 0.36.0 for CPU | Clear `vllm.unverified_vllm_version` |
 | The router on the node is too old | Update the router on that node |
@@ -46,6 +47,10 @@ Causes that the install dialog names:
 **"Installed, not proven to serve":** the install worked, but no model was run. See [vLLM](vLLM#what-not-proven-to-serve-means).
 
 **Signed and pinned profiles:** an accelerator detected without its required host driver, SDK, device permission, compiler, container engine, or privileged OS package does not fall back to CPU. Satisfy the reported prerequisite and retry initialization. The companion never installs host prerequisites. On Windows, run the Linux suite in WSL 2; native Windows is unsupported.
+
+**A model does not finish loading:** the error says whether vLLM crashed, wrote nothing new for 10 minutes, or was not ready after 2 hours, and contains its last output. See [How long a model may take to start](vLLM#how-long-a-model-may-take-to-start).
+
+**Convert to vLLM is missing on the Models tab:** it appears only for KoboldCpp and llama.cpp configs with a text model, and only if vLLM is installed and ready on the node of the config.
 
 An install never starts on its own, except that an interrupted one continues after a router restart. Model load remains offline and returns `backend_not_initialized` until vLLM is installed.
 

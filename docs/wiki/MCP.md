@@ -10,6 +10,12 @@ The endpoint is stateless and accepts an administrator bearer credential. It sup
 
 MCP is available for KoboldCpp and llama.cpp text backends. It is disabled by default.
 
+**MCP is not available for vLLM models.** KoboldCpp and llama.cpp run the MCP servers themselves; vLLM cannot. The model itself still works:
+
+- Saving a vLLM configuration with `mcp_enabled: true` is refused in the WebUI, with the reason.
+- If such a file is already in the models folder, the router starts normally and names it in the startup log and in the **Errors** tab. Other models keep their MCP servers.
+- Calling `/router/mcp` for such a model returns `400` with the reason, and no model is loaded or unloaded.
+
 ## Enable the gateway
 
 Both the router-wide setting and the model setting must be enabled:

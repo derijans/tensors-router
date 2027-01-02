@@ -239,6 +239,7 @@ Standalone and master routers expose administration routes in these groups:
 - `/router/v1/benchmarks` and `/router/v1/benchmarks/run`
 - `/router/v1/site/inventory`
 - `/router/v1/site/nodes/backends/profiles`, `/router/v1/site/nodes/backends/init` and `/router/v1/site/nodes/backends/init/cancel`. See [vLLM installation](#vllm-installation)
+- `/router/v1/site/vllm-conversions/...`. See [vLLM config conversion](#vllm-config-conversion)
 - `/router/v1/site/nodes/backends/launch-options`
 - `/router/v1/site/backend-runtimes/...`: backend binaries, their sources and settings. See [Backend runtimes](#backend-runtimes)
 - `/router/v1/site/download/...`
@@ -291,8 +292,32 @@ Errors: `501` `node_update_required` (the router on the node is too old), `501` 
 | `install_device_missing` | `true` if that device is not there now |
 | `install_device_unusable` | `true` if the device is there, but PyTorch could not use it when it was last asked. See [Devices](vLLM#devices) |
 | `install_proof` | `serving`: it served a test model. `import`: only the import was checked |
+| `gguf_plugin_version` | Version of the installed GGUF plugin. Missing if this installation cannot load GGUF files. See [GGUF files](vLLM#gguf-files) |
+| `gguf_plugin_error` | Why the GGUF plugin could not be added. vLLM itself works |
 | `last_install_error` | The last install failed, and the installation in use still works |
 | `manifest_trust`, `runtime_version` | Trust tier and vLLM version of the installation in use |
+
+### vLLM config conversion
+
+Creates a vLLM config from a KoboldCpp or llama.cpp config. See [Converting a config](vLLM#converting-a-config). All routes are below `/router/v1/site/vllm-conversions`. They need the same access as saving a config. A master forwards them to the node in `node_id`.
+
+| Request | Does |
+| --- | --- |
+| `POST /preview` with `node_id`, `config` | Returns the suggested `name`, the `report` with one line for each setting, `incompatible`, `blockers`, `warnings`, the format `guide` and `config_sha256`. Writes no config |
+| The same with `draft_id` | Also checks the uploaded or fetched files against the GGUF file |
+| The same with `repository`, and optionally `revision` and `token` | Also returns `download`: exact `commit`, format, size and free space. Downloads no weights |
+| `POST /drafts` with `node_id` | Opens a set of config and tokenizer files and returns its `id`. With `repository` the router fetches the files, otherwise they are uploaded |
+| `PUT /drafts/file?node_id=&draft_id=&name=` | Uploads one file, at most 64 MiB, and 128 MiB for the set |
+| `POST /apply` with `node_id`, `config`, `config_sha256`, `name`, `confirmed_losses`, and `draft_id` | Creates the config and answers `written: true` |
+| `POST /apply` with `repository` and the commit as `revision` instead of `draft_id` | Starts the download and answers with `waiting`. On the CPU, `memory_share` sets `gpu_memory_utilization` |
+| `GET /waiting?node_id=` | Conversions that wait for a download, with `state` `starting`, `downloading`, `paused`, `failed` or `done` |
+| `POST /waiting/cancel` with `node_id`, `waiting_id` | Cancels the download and the conversion |
+
+`confirmed_losses` names the fields whose report line has `needs_confirmation`. `allow_incompatible: true` converts an incompatible model anyway. `confirm_unsafe: true` allows a repository that Hugging Face has not marked as safe.
+
+Errors: `409` `vllm_not_ready`, `config_changed` (the old config changed since the preview), `name_taken`, `downloader_unavailable` or `conversion_finishing`; `400` `conversion_blocked`, `incompatible_model`, `unsafe_repository`, `unconfirmed_losses` or `file_refused`; `403` `hugging_face_denied`; `404` `config_not_found`, `draft_not_found`, `repository_not_found` or `conversion_not_found`.
+
+`GET /router/v1/site/inventory` reports for each node `vllm.ready`. It is missing for nodes with an older router.
 
 ### Load captures
 

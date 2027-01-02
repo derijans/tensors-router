@@ -56,9 +56,13 @@ Voice and music routes use their documented request model fields. Cluster routin
 
 The selected model record includes its effective backend family, so a cluster master can route models hosted by nodes that use different backend families.
 
+A vLLM config needs more than `backend_mode: vllm`: the model is named in its `vllm` section. The **Models** tab can create one from a KoboldCpp or llama.cpp config. See [Converting a config](vLLM#converting-a-config).
+
 ## Load and unload
 
 An implicit model selection or `POST /router/v1/load` loads the complete configuration or the required split lane.
+
+A load has 15 minutes. vLLM models have their own limits, which depend on progress. See [How long a model may take to start](vLLM#how-long-a-model-may-take-to-start).
 
 `router_unload_policy` in `.kcpps` controls which active runtimes are unloaded before a different configuration loads. It is a set: either one bare value (the legacy shape, still accepted) or a JSON array. Entries:
 

@@ -43,11 +43,15 @@ The `unverified` tier offers these profiles. All three install into a Python vir
 
 | Profile | Platform | Packages | Download | Installed | Needs |
 | --- | --- | --- | --- | --- | --- |
-| `cpu` | Linux amd64, arm64 | vLLM 0.36.0 CPU wheel from GitHub, CPU build of PyTorch | about 1.3 GB | 3.3 GB | glibc 2.39, `libnuma.so.1`; on amd64 a processor with AVX2 or AVX-512 |
-| `cuda` | Linux amd64, arm64 | vLLM from PyPI, built for CUDA 13 | about 4.2 GB | 9.3 GB | glibc 2.28; to run models, an NVIDIA driver R580 or newer |
+| `cpu` | Linux amd64, arm64 | vLLM 0.36.0 CPU wheel from GitHub, CPU build of PyTorch | about 1.3 GB | 3.3 GB | glibc 2.39, `libnuma.so.1`, `g++`; on amd64 a processor with AVX2 or AVX-512 |
+| `cuda` | Linux amd64, arm64 | vLLM from PyPI, built for CUDA 13, and its [GGUF plugin](#gguf-files) | about 4.2 GB | 9.3 GB | glibc 2.28; to run models, an NVIDIA driver R580 or newer |
 | `rocm` | Linux amd64 | vLLM 0.36.0 from `wheels.vllm.ai`, with its own ROCm 10 libraries | about 16.5 GB | 23.4 GB | glibc 2.35; to run models, the amdgpu driver with `/dev/kfd` and `/dev/dri` |
 
 The sizes were measured on amd64. The install needs 10 percent more free space than the installed size, and the router checks that before it downloads anything.
+
+On the CPU, vLLM compiles code whenever it loads a model, so `g++` must stay installed. The first start of a model takes longest.
+
+On NVIDIA and AMD GPUs, vLLM uses Triton, which needs a C compiler such as `gcc` when a model runs. The router does not check for it. The published vLLM images contain `gcc` and `g++` in all variants.
 
 `auto` picks the device that was found, and CPU when there is none. A signed or pinned manifest brings its own profiles, and those need their device to be present.
 
@@ -118,9 +122,11 @@ The tier in use is reported as `manifest_trust` on the vLLM state and logged whe
 
 ### Where the files are
 
-Everything is below `vllm.data_dir`: the environments in `environments`, one folder per install, the interpreters in `python`, and unfinished installs in `staging`. System Python, `pip`, `PATH`, and user environments are not changed. Release builds embed `uv` 0.12.0; the release workflow verifies the embedded bytes before packaging.
+Everything is below `vllm.data_dir`: the environments in `environments`, one folder per install, the interpreters in `python`, unfinished installs in `staging`, and temporary files of running models in `tmp`. System Python, `pip`, `PATH`, and user environments are not changed. Release builds embed `uv` 0.12.0; the release workflow verifies the embedded bytes before packaging.
 
 An older router cannot read the state files of this version. To go back to an older release, delete `<data_dir>/state/active-environment.json` and install again.
+
+vLLM writes compiled code to `<data_dir>/tmp` and runs it from there, about 160 MB for a small model on the CPU. So `vllm.data_dir` must not be mounted with `noexec`. The system's `/tmp` can be small and `noexec`, as in the supplied Compose files. The router empties `<data_dir>/tmp` at each start.
 
 ### OCI profiles
 
@@ -155,7 +161,27 @@ Select them in the vLLM section of the Nodes panel and press **Apply and reload*
 
 ## Model configuration
 
-Set `backend_mode` and a `vllm` section in the `.kcpps` file:
+Create and edit vLLM configs in the WebUI under **Cook** > **Quick cook**:
+
+1. Press **New**, and under **Runtime** set the backend to **vLLM**. The **vLLM** section opens.
+2. Fill in **Model folder** and **Model folder SHA-256**. Both are required.
+3. Set what else you need, and press **Save**. Values you leave empty are left out, and vLLM uses its defaults.
+
+The last row, **vLLM Runtime**, holds the whole section as JSON. Use it for `static_adapters`, which has no row of its own. Saving keeps every value that you do not change.
+
+The router refuses to save a config that vLLM could never load: without a complete `vllm` section, with an unknown or invalid value, or with a GGUF file. It also refuses `mcp_enabled: true`, because [MCP is not available for vLLM](MCP). This includes switching an existing config to vLLM. An existing file then stays as it was. Saving does not check whether the model folder exists or matches the checksum.
+
+To get the checksum of a model folder, run this inside the folder on the node:
+
+```sh
+find . -type f -printf '%P\n' | LC_ALL=C sort | while IFS= read -r file; do
+  printf '%s\0%s\0%s\n' "$file" "$(stat -c %s "$file")" "$(sha256sum "$file" | cut -d' ' -f1)"
+done | sha256sum | cut -d' ' -f1
+```
+
+Every file in the folder counts, and links are not allowed.
+
+A config needs `backend_mode` and a `vllm` section:
 
 ```json
 {
@@ -197,7 +223,55 @@ Each node has one pooling runtime. Only a `runner: pooling` config with `router_
 
 `task` refines the lane. Generation tasks are `generate`, `generation`, `text`, `chat`, `multimodal` and `generative_scoring`. Pooling tasks are `embed`, `embedding`, `embeddings`, `classify`, `classification`, `score`, `scoring`, `reward`, `rerank`, `pooling`, `token_embed` and `token_classify`. Speech tasks are `speech`, `transcription`, `translation` and `realtime`. Use `token_embed` and `token_classify` with `runner: pooling`. A `token_embed` model serves token embeddings on `/v1/embeddings` only, not on `/v2/embed`, and needs vLLM 0.33.0. Every pooling task is served on `/pooling`.
 
-The settings map to `vllm serve` options. `enable_chunked_prefill` emits `--enable-chunked-prefill` or `--no-enable-chunked-prefill`. `enable_extensible_kv_cache` emits `--enable-extensible-kv-cache` or `--no-enable-extensible-kv-cache` and needs vLLM 0.34.0; older releases exit on the unknown flag. When a boolean setting is left out, the router emits nothing and vLLM keeps its default. From 0.34.0 an unset `gpu_memory_utilization` means 1.0 with the extensible KV cache, sized from the memory free after warmup. When an image or voice lane shares the GPU and loads after the vLLM runtime, set `gpu_memory_utilization` or `enable_extensible_kv_cache: false`.
+The settings map to `vllm serve` options. `enable_chunked_prefill` emits `--enable-chunked-prefill` or `--no-enable-chunked-prefill`. `enable_extensible_kv_cache` emits `--enable-extensible-kv-cache` or `--no-enable-extensible-kv-cache` and needs vLLM 0.34.0; older releases exit on the unknown flag. When a boolean setting is left out, the router emits nothing and vLLM keeps its default. From 0.34.0 an unset `gpu_memory_utilization` means 1.0 with the extensible KV cache, sized from the memory free after warmup. When an image or voice lane shares the GPU and loads after the vLLM runtime, set `gpu_memory_utilization` or `enable_extensible_kv_cache: false`. On the CPU, `gpu_memory_utilization` is the share of the system memory that vLLM reserves. Unset, that is 92 percent, and the model does not start when less is free. Set a lower value such as 0.4.
+
+### Model formats
+
+vLLM loads models in Hugging Face format: a folder with `config.json`, the tokenizer and the weights, usually `*.safetensors`. The weights can be quantized in a format that vLLM reads itself, such as AWQ, GPTQ or FP8.
+
+GGUF files need a plugin and work only in some cases, see [GGUF files](#gguf-files).
+
+The router checks a config before it unloads the running model. It refuses a config that has no `vllm` section, leads to a GGUF file in the wrong place, sets a rejected option, or needs a permission that is turned off. This also applies to configs without `backend_mode` when vLLM is the global backend. The error names the config and what to change. Whether the files match `tree_digest` and `gguf.sha256` is checked later, after the running model was unloaded, because reading all weights takes long.
+
+### GGUF files
+
+GGUF support in vLLM is experimental and needs an NVIDIA GPU. `backend_mode: llama_sdcpp` and `kobold` run GGUF files on every device.
+
+vLLM reads GGUF files with the separate package `vllm-gguf-plugin`. The router installs version 0.0.5 of it together with vLLM 0.36.0 for CUDA. It is loaded only for GGUF files, never for other models. If it cannot be added, vLLM is installed without GGUF support, and the **Nodes** tab shows the reason. A CUDA installation made with an older router version does not have the plugin: press **Change installation** and install CUDA again.
+
+A GGUF file needs the `config.json` and the tokenizer of the original model. Put them in a folder of their own. The weights are not needed there:
+
+```json
+{
+  "backend_mode": "vllm",
+  "vllm": {
+    "snapshot": {
+      "repository": "Qwen/Qwen3-0.6B",
+      "revision": "full-immutable-revision",
+      "path": "/models/configs/qwen3-0.6b",
+      "tree_digest": "digest of this folder"
+    },
+    "gguf": {
+      "path": "/models/Qwen3-0.6B-Q4_K_M.gguf",
+      "sha256": "SHA-256 of the GGUF file"
+    },
+    "runner": "generate"
+  }
+}
+```
+
+These are refused before the running model is unloaded:
+
+| Refused | Why |
+| --- | --- |
+| Llama-type models. This includes Mistral models, whose files also say `llama` | The plugin loads their weights in the wrong order, so answers may be wrong |
+| CPU and ROCm installations | The plugin has no CPU support and no ROCm package |
+| Split files such as `-00001-of-00003.gguf` | The checksum covers one file. Merge the parts with `llama-gguf-split --merge` |
+| Embeddings, images, speech and LoRA | Text generation only |
+
+`"allow_incompatible_model": true` in the `vllm` section lets vLLM try a Llama-type model anyway. Its answers may be wrong. The log and a failed load say that the setting was used. It skips nothing else: checksums, rejected options and the other rows of the table still apply.
+
+**If a GGUF file does not load:** the plugin names Qwen 2.5 and 3, Phi 3.5, GPT-2, StableLM, Gemma 3 and OLMoE as its tested models, and others may fail. Run the file with `backend_mode: llama_sdcpp` or `kobold`, or use the original model in Hugging Face format.
 
 The local snapshot path and normalized tree digest identify immutable Hugging Face snapshot contents. Served names and static adapters become catalog aliases without changing snapshot identity.
 
@@ -210,6 +284,56 @@ Typed settings cover common controls. Ordered `serve_args` retain upstream featu
 `max_num_active_seqs` (vLLM 0.31 and newer) caps how many sequences run at once, separately from `max_number_sequences`, and must not exceed it.
 
 Remote code, per-request multimodal processor arguments (`trust_request_mm_kwargs`, vLLM 0.31 and newer) and external tool servers default to disabled. Both the router configuration and model configuration must explicitly enable their respective use; `--trust-remote-code` and `--trust-request-mm-kwargs` are also rejected in `serve_args`, so the typed fields are the only way to set them. Tool servers use explicit `host:port` entries; URLs, credentials, paths, queries, and comma injection are rejected.
+
+### Converting a config
+
+Once vLLM is installed on a node, the **Models** tab shows **Convert to vLLM** for its KoboldCpp and llama.cpp configs with a text model. The button creates a new config next to the old one, named `<old name>-vllm`. The old config and its model file are never changed. To undo a conversion, delete the new config.
+
+The dialog offers two models for the new config:
+
+| Choice | What happens |
+| --- | --- |
+| **Use the model file I have** | The new config uses the same GGUF file. vLLM also needs the `config.json` and the tokenizer of the original model. Name its Hugging Face repository, or upload the files. Only these small files are fetched, never the model. See [GGUF files](#gguf-files) for what vLLM can run |
+| **Download a model** | Paste a Hugging Face link and press **Check**. The dialog shows the commit, the format, the size and the free space. **Download and create** starts the download, and the config is created once all files are complete and checked |
+
+**The dialog lists every setting of the old config** as changed, lost, kept or not needed. Losses that change the answers, such as a LoRA, need a tick. Generation defaults move to `--override-generation-config`. The context size is lowered if the model allows less. Automatic tool calls, MCP servers and images with a GGUF file do not work in the new config.
+
+**Incompatible model:** the dialog says so and names the reason if vLLM on this node cannot run the model. **Convert anyway** creates the config all the same. For a Llama-type GGUF file it also sets `vllm.allow_incompatible_model`. For a node without NVIDIA it does not help: the new config stays refused until vLLM for NVIDIA with GGUF support is installed.
+
+**Which format fits?** The dialog explains this for the file of the config and for the device of the node:
+
+| Format | Runs on |
+| --- | --- |
+| Original weights, not quantized | Every device |
+| AWQ and GPTQ, 4-bit | NVIDIA, and CPU on amd64 |
+| FP8, 8-bit | NVIDIA and AMD |
+| compressed-tensors: INT8 | NVIDIA, and CPU on amd64 |
+| compressed-tensors: packed 4-bit, NVFP4; NVIDIA ModelOpt | NVIDIA |
+| GGUF | NVIDIA, experimental. Not for Llama-type models |
+| bitsandbytes (bnb), MLX | Not with vLLM |
+
+**Downloads** run in the downloader of the node, always at the commit that **Check** showed. The dialog can be closed: the **Models** tab shows the progress, and the **Downloads** tab can pause and resume it. A router restart continues the download. If it fails, **Resume** continues it, and the config follows. Cancelling leaves no config. If a complete copy of the same commit is already on the disk, it is used without a second download. A Hugging Face token from the dialog is kept in memory only. After a router restart, a restricted model needs the token from the downloader configuration, or a new conversion with the token.
+
+**Memory on the CPU:** the dialog suggests a value for `gpu_memory_utilization`, because vLLM otherwise reserves 92 percent of the system memory.
+
+**Where the files are:**
+
+- Config and tokenizer: `<vllm.data_dir>/model-files/<checksum>`, one folder for each set. Two GGUF files in one folder therefore never share a wrong tokenizer.
+- Downloaded models: the storage of the downloader, in `.snapshots/<owner>/<name>/<commit>`.
+
+Deleting a config keeps these files. Lending links, guardian settings, benchmarks and statistics stay with the old config.
+
+Creating a config this way needs the same access as saving one or starting a download. The requests are in the [API Reference](API-Reference#vllm-config-conversion).
+
+### How long a model may take to start
+
+Large models can take many minutes to load. The router waits as long as vLLM makes progress:
+
+- A start ends with an error when vLLM writes nothing new for 10 minutes. Repeated messages that differ only in the time do not count as progress.
+- After 2 hours a start ends in any case.
+- A crash is reported at once.
+
+The error contains the last output of vLLM. The time limit of the request that caused the load does not end the start. When a load is cancelled, vLLM is stopped. Checking the files before the start is not part of these limits. It takes about 10 seconds for 5 GB on a fast disk.
 
 ### Decision models
 

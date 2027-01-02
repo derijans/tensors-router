@@ -69,7 +69,7 @@ The repository publishes twelve images, named `ghcr.io/derijans/tensors-router/t
 
 CPU and CUDA variants are published for Linux amd64 and arm64; ROCm variants are amd64 only. Images are built and pushed only from a published non-prerelease GitHub Release, and the version and `latest` tags are applied only after every variant passes its boundary and vulnerability checks.
 
-The standard node and WebUI images remain Alpine-based and contain no Python. vLLM variants use a glibc runtime and add `tensor-router-vllm`; Python and vLLM are still installed only after an explicit administrator initialization action. All images run as UID and GID `10001`.
+The standard node and WebUI images remain Alpine-based and contain no Python. vLLM variants use a glibc runtime and add `tensor-router-vllm` and a C and C++ compiler (`gcc`, `g++`), which vLLM calls when it loads a model. The compiler adds about 240 MB. Python and vLLM are still installed only after an explicit administrator initialization action. All images run as UID and GID `10001`.
 
 None of the images contain a container engine. The vLLM `oci` installation method shells out to Docker or Podman, so it works only where the router runs with an engine reachable, which is not the case inside these images.
 

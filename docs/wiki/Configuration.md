@@ -88,6 +88,10 @@ The router can keep its backend settings in the router database instead of this 
 
 MCP server definitions remain embedded in the `.kcpps` source. When active, the router writes a private, generated `servers.json` at `<mcp.directory>/<config-stem>/servers.json`. Disabling the global setting or a model's `mcp_enabled` removes that generated directory while retaining the embedded definition. Treat any configuration that contains `mcp_servers` as secret-bearing, including disabled definitions.
 
+MCP works with llama.cpp and KoboldCpp. vLLM models run without it, and a vLLM configuration with `mcp_enabled: true` is not saved.
+
+A model configuration with faulty MCP settings does not stop the router. It names the file in the startup log and in the **Errors** tab, and prepares the other models. KoboldCpp and llama.cpp refuse to load the faulty one until it is fixed.
+
 ## ffmpeg
 
 | Key | Type | Default | Meaning |
