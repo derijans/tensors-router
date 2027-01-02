@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "prerelease_channel": true,
+  "releases": [
+    {
+      "id": "507924244",
+      "tag": "b13920",
+      "published_at": "2027-01-02T18:17:01Z",
+      "prerelease": true,
+      "payloads": [
+        {
+          "name": "llama-b13920-bin-win-cpu-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13920/llama-b13920-bin-win-cpu-x64.zip",
+          "length": 27851141,
+          "sha256": "a1c289609b641991589992a06d75600d1b71cbf7b33b7c973d386cbca1fad120"
+        }
+      ]
+    }
+  ]
+}
