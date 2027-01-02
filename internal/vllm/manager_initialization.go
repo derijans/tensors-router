@@ -206,6 +206,11 @@ func (manager *Manager) executeInitialization(ctx context.Context, jobID string,
 		manager.finishJobFromContext(jobID, ctx, err)
 		return
 	}
+	ggufPlugin := manager.addGGUFPlugin(ctx, profile, environmentStage)
+	if err := ctx.Err(); err != nil {
+		manager.finishJobFromContext(jobID, ctx, err)
+		return
+	}
 	deviceUnusable := profile.expectsDevice() && !manager.options.SmokeTester.DeviceUsable(ctx, profile.ID, environmentStage)
 	if err := ctx.Err(); err != nil {
 		manager.finishJobFromContext(jobID, ctx, err)
@@ -243,6 +248,7 @@ func (manager *Manager) executeInitialization(ctx context.Context, jobID string,
 		InstallJobID:    jobID,
 		ManifestTrust:   string(manifestTrust),
 		Proof:           installProofFor(profile.InstallMethod),
+		GGUFPlugin:      ggufPlugin,
 	}
 	if profile.installsPackages() {
 		active.Device = profile.packages.Device

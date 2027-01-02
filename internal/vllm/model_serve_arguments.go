@@ -9,6 +9,9 @@ func ValidateModelConfig(configuration VLLMModelConfig) error {
 	if err := validateModelIdentity(configuration); err != nil {
 		return err
 	}
+	if err := validateGGUFModel(configuration); err != nil {
+		return err
+	}
 	if err := validateModelSettings(configuration.Settings); err != nil {
 		return err
 	}
@@ -22,7 +25,10 @@ func ValidateModelConfig(configuration VLLMModelConfig) error {
 
 func validateModelIdentity(configuration VLLMModelConfig) error {
 	if strings.TrimSpace(configuration.Snapshot.Path) == "" || !validSHA256(configuration.Snapshot.TreeDigest) {
-		return fmt.Errorf("vllm.snapshot path and tree_digest are required")
+		return fmt.Errorf("vllm.snapshot path and tree_digest are required; tree_digest is a SHA-256 value of 64 hexadecimal digits")
+	}
+	if isGGUFFile(configuration.Snapshot.Path) {
+		return ggufSnapshotError(configuration.Snapshot.Path)
 	}
 	switch configuration.Runner {
 	case "", "generate", "pooling", "transcription":
@@ -72,6 +78,9 @@ func BuildServeArguments(configuration VLLMModelConfig, socketPath string, dynam
 	}
 	dynamicLoRAEnabled := len(dynamicLoRA) > 0 && dynamicLoRA[0]
 	arguments := serveCommand(configuration.Snapshot.Path, socketPath)
+	if configuration.GGUF != nil {
+		arguments = append(serveCommand(configuration.GGUF.Path, socketPath), "--tokenizer", configuration.Snapshot.Path)
+	}
 	arguments = append(arguments, modelServeArguments(configuration, dynamicLoRAEnabled)...)
 	arguments = append(arguments, settingsServeArguments(configuration.Settings)...)
 	arguments = append(arguments, "--enable-server-load-tracking", "--enable-tokenizer-info-endpoint")

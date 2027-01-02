@@ -28,6 +28,8 @@ func (active activeEnvironment) state() State {
 		InstallDeviceMissing:  active.DeviceMissing,
 		InstallDeviceUnusable: active.DeviceUnusable,
 		InstallProof:          active.proof(),
+		GGUFPluginVersion:     active.GGUFPlugin.Version,
+		GGUFPluginError:       active.GGUFPlugin.Error,
 	}
 }
 

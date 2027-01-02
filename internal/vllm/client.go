@@ -49,6 +49,14 @@ func (configuration ClientConfig) InstallSettings() InstallSettings {
 	}
 }
 
+func (configuration ClientConfig) ModelPolicy() ModelPolicy {
+	return ModelPolicy{
+		AllowTrustRemoteCode:      configuration.AllowTrustRemoteCode,
+		AllowTrustRequestMMKwargs: configuration.AllowTrustRequestMMKwargs,
+		AllowExternalTools:        configuration.AllowExternalTools,
+	}
+}
+
 type Client struct {
 	command   *exec.Cmd
 	input     io.WriteCloser

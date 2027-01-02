@@ -45,7 +45,7 @@ func (service *Service) reloadModelConfig(runtime *backendRuntime, ctx context.C
 	service.logger.Printf("config switch reload attempt model=%q config=%q", modelID, configFilename)
 	if reloadErr := runtime.backend.ReloadConfig(ctx, configFilename); reloadErr != nil {
 		service.logger.Printf("config switch reload failed model=%q config=%q error=%v", modelID, configFilename, reloadErr)
-		if runtime.backend.Healthy(ctx) {
+		if runtime.backend.Healthy(ctx) || reloadStartsItsOwnProcess(runtime.backend) {
 			return reloadErr
 		}
 

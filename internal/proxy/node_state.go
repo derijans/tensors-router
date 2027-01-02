@@ -251,6 +251,8 @@ func (service *Service) vllmNodeState(backend siteapi.NodeStateBackend) siteapi.
 	backend.InstallDeviceMissing = state.InstallDeviceMissing
 	backend.InstallDeviceUnusable = state.InstallDeviceUnusable
 	backend.InstallProof = state.InstallProof
+	backend.GGUFPluginVersion = state.GGUFPluginVersion
+	backend.GGUFPluginError = state.GGUFPluginError
 	backend.LastInstallError = state.LastInstallError
 	backend.Error = state.Error
 	backend.Retryable = state.Retryable

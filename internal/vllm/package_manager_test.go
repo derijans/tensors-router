@@ -256,6 +256,7 @@ func TestUnmetPreconditionsStopBeforeAnythingIsInstalled(t *testing.T) {
 		{"old glibc", "cpu", func(h *packageManagerHarness) { h.detector.detection.Host.Glibc = glibcVersion{Major: 2, Minor: 36} }, "glibc 2.39"},
 		{"no libnuma", "cpu", func(h *packageManagerHarness) { h.detector.detection.Host.NUMALibraryMissing = true }, "libnuma1"},
 		{"old processor", "cpu", func(h *packageManagerHarness) { h.detector.detection.Host.VectorInstructionsMissing = true }, "AVX2"},
+		{"no C++ compiler", "cpu", func(h *packageManagerHarness) { h.detector.detection.Host.CXXCompilerMissing = true }, "install the package g++"},
 		{"full disk", "rocm", func(h *packageManagerHarness) {
 			h.manager.options.AvailableSpace = func(string) (int64, bool, error) { return 10_000_000_000, true, nil }
 		}, "10.0 GB is free"},
@@ -273,7 +274,7 @@ func TestUnmetPreconditionsStopBeforeAnythingIsInstalled(t *testing.T) {
 
 func TestCPURequirementsDoNotBlockCUDA(t *testing.T) {
 	harness := newPackageManagerHarness(t)
-	harness.detector.detection.Host = HostFacts{Glibc: glibcVersion{Major: 2, Minor: 36}, NUMALibraryMissing: true, VectorInstructionsMissing: true}
+	harness.detector.detection.Host = HostFacts{Glibc: glibcVersion{Major: 2, Minor: 36}, NUMALibraryMissing: true, VectorInstructionsMissing: true, CXXCompilerMissing: true}
 	if state := harness.install(t, InitRequest{Profile: "cuda"}); state.LifecycleState != LifecycleReady {
 		t.Fatalf("CUDA was refused for a CPU requirement: %#v", state)
 	}

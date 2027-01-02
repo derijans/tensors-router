@@ -62,10 +62,15 @@ func (downloader *writingDownloader) Download(_ context.Context, artifact Artifa
 }
 
 type controlledInstaller struct {
-	mu      sync.Mutex
-	block   <-chan struct{}
-	started chan struct{}
-	calls   atomic.Int32
+	pluginError error
+	mu          sync.Mutex
+	block       <-chan struct{}
+	started     chan struct{}
+	calls       atomic.Int32
+}
+
+func (installer *controlledInstaller) InstallGGUFPlugin(context.Context, Profile, string) error {
+	return installer.pluginError
 }
 
 func (installer *controlledInstaller) Install(ctx context.Context, _ Profile, _ map[string]string, environmentPath string, phase func(string) error) error {

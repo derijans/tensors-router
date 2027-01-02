@@ -204,6 +204,8 @@ func (service *Service) loadRecipeComponent(ctx context.Context, recipe recipes.
 	}
 	route := routeFromRecipeComponent(recipe, component, component.NodeID != service.nodeID, routeLaneForReadiness(readiness))
 	if route.Remote {
+		ctx, cancel := contextForRemoteModelLoad(ctx, service.registry.ConfigBackendMode(component.NodeID, component.ConfigFilename))
+		defer cancel()
 		return service.clusterClient.Load(ctx, route.NodeURL, modelID)
 	}
 	backendMode, err := service.recipeComponentBackendMode(component)

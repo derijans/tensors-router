@@ -12,6 +12,7 @@ import (
 
 const (
 	pythonRuntimesDirectoryName = "python"
+	bootstrapDirectoryName      = "bootstrap"
 	packageDownloadTimeout      = "300"
 )
 
@@ -19,15 +20,8 @@ func (installer UVEnvironmentInstaller) installPackages(ctx context.Context, pro
 	if profile.packages == nil {
 		return fmt.Errorf("vLLM profile %q names no packages to install", profile.ID)
 	}
-	if installer.DataDir == "" {
-		return fmt.Errorf("package installs require the companion data directory")
-	}
-	dataDir, err := filepath.Abs(installer.DataDir)
+	workspace, err := installer.packageWorkspace(environmentPath)
 	if err != nil {
-		return err
-	}
-	workspace := packageWorkspace{environment: environmentPath, pythonRuntimes: filepath.Join(dataDir, pythonRuntimesDirectoryName)}
-	if err := workspace.prepare(); err != nil {
 		return err
 	}
 	uvPath, err := stageRequiredUV(environmentPath)
@@ -47,15 +41,23 @@ func (installer UVEnvironmentInstaller) installPackages(ctx context.Context, pro
 	return steps.run(ctx, "install unverified vLLM packages", uvPath, packageInstallArguments(profile, environmentPath))
 }
 
+func (installer UVEnvironmentInstaller) packageWorkspace(environmentPath string) (packageWorkspace, error) {
+	if installer.DataDir == "" {
+		return packageWorkspace{}, fmt.Errorf("package installs require the companion data directory")
+	}
+	dataDir, err := filepath.Abs(installer.DataDir)
+	if err != nil {
+		return packageWorkspace{}, err
+	}
+	workspace := packageWorkspace{environment: environmentPath, pythonRuntimes: filepath.Join(dataDir, pythonRuntimesDirectoryName)}
+	return workspace, workspace.prepare()
+}
+
 func stageRequiredUV(environmentPath string) (string, error) {
-	bootstrapDirectory := filepath.Join(environmentPath, "bootstrap")
-	if err := ensurePrivateDirectory(bootstrapDirectory); err != nil {
+	if err := ensurePrivateDirectory(filepath.Join(environmentPath, bootstrapDirectoryName)); err != nil {
 		return "", err
 	}
-	uvPath := filepath.Join(bootstrapDirectory, "uv")
-	if runtime.GOOS == "windows" {
-		uvPath += ".exe"
-	}
+	uvPath := stagedUVPath(environmentPath)
 	embedded, err := stageEmbeddedUV(uvPath)
 	if err != nil {
 		return "", fmt.Errorf("stage embedded uv bootstrap: %w", err)
@@ -64,6 +66,14 @@ func stageRequiredUV(environmentPath string) (string, error) {
 		return "", fmt.Errorf("companion has no embedded uv bootstrap; unverified installs require a build with the embedded uv bootstrap")
 	}
 	return uvPath, makeExecutable(uvPath)
+}
+
+func stagedUVPath(environmentPath string) string {
+	uvPath := filepath.Join(environmentPath, bootstrapDirectoryName, "uv")
+	if runtime.GOOS == "windows" {
+		uvPath += ".exe"
+	}
+	return uvPath
 }
 
 func packageEnvironmentArguments(profile Profile, environmentPath string) []string {

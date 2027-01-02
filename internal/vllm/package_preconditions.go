@@ -27,6 +27,9 @@ func packageBlockedReason(profile Profile, detection Detection) string {
 	if host.VectorInstructionsMissing {
 		return "needs a processor with AVX2 or AVX-512"
 	}
+	if host.CXXCompilerMissing {
+		return "needs g++, because vLLM compiles code on the CPU when it loads a model; install the package g++ (Debian, Ubuntu) or gcc-c++ (Fedora, RHEL)"
+	}
 	return ""
 }
 

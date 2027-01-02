@@ -42,6 +42,8 @@ func (instantInstaller) Download(context.Context, vllm.Artifact, string, func(in
 	return nil
 }
 
+func (instantInstaller) InstallGGUFPlugin(context.Context, vllm.Profile, string) error { return nil }
+
 func (instantInstaller) Install(_ context.Context, _ vllm.Profile, _ map[string]string, environment string, _ func(string) error) error {
 	for _, interpreter := range []string{"bin/python", "Scripts/python.exe"} {
 		path := filepath.Join(environment, filepath.FromSlash(interpreter))

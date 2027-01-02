@@ -34,6 +34,8 @@ type State struct {
 	InstallDeviceMissing     bool          `json:"install_device_missing,omitempty"`
 	InstallDeviceUnusable    bool          `json:"install_device_unusable,omitempty"`
 	InstallProof             string        `json:"install_proof,omitempty"`
+	GGUFPluginVersion        string        `json:"gguf_plugin_version,omitempty"`
+	GGUFPluginError          string        `json:"gguf_plugin_error,omitempty"`
 	LastInstallError         string        `json:"last_install_error,omitempty"`
 	Error                    string        `json:"error,omitempty"`
 	Retryable                bool          `json:"retryable,omitempty"`
@@ -163,16 +165,20 @@ type Progress struct {
 }
 
 type VLLMModelConfig struct {
-	Snapshot             SnapshotIdentity `json:"snapshot"`
-	Runner               string           `json:"runner,omitempty"`
-	Task                 string           `json:"task,omitempty"`
-	ServedNames          []string         `json:"served_names,omitempty"`
-	StaticAdapters       []StaticAdapter  `json:"static_adapters,omitempty"`
-	Settings             CommonSettings   `json:"settings,omitempty"`
-	ServeArgs            []string         `json:"serve_args,omitempty"`
-	TrustRemoteCode      bool             `json:"trust_remote_code,omitempty"`
-	TrustRequestMMKwargs bool             `json:"trust_request_mm_kwargs,omitempty"`
-	ExternalToolServers  []string         `json:"external_tool_servers,omitempty"`
+	Snapshot        SnapshotIdentity `json:"snapshot"`
+	GGUF            *GGUFWeights     `json:"gguf,omitempty"`
+	Runner          string           `json:"runner,omitempty"`
+	Task            string           `json:"task,omitempty"`
+	ServedNames     []string         `json:"served_names,omitempty"`
+	StaticAdapters  []StaticAdapter  `json:"static_adapters,omitempty"`
+	Settings        CommonSettings   `json:"settings,omitempty"`
+	ServeArgs       []string         `json:"serve_args,omitempty"`
+	TrustRemoteCode bool             `json:"trust_remote_code,omitempty"`
+
+	AllowIncompatibleModel bool `json:"allow_incompatible_model,omitempty"`
+
+	TrustRequestMMKwargs bool     `json:"trust_request_mm_kwargs,omitempty"`
+	ExternalToolServers  []string `json:"external_tool_servers,omitempty"`
 }
 
 type SnapshotIdentity struct {

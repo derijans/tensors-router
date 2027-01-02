@@ -113,6 +113,9 @@ func (service *Service) acquireModelConfigForBackendModeWithOptions(mode string,
 	if err != nil {
 		return nil, nil, false, err
 	}
+	if err := service.refuseUnloadableConfig(runtime, modelID, configFilename, options); err != nil {
+		return nil, nil, false, err
+	}
 	finishDiagnostic := beginBackendDiagnostic(runtime.backend)
 	releaseFamily, err := service.leaseBackendFamily(ctx, mode)
 	if err != nil {
@@ -175,6 +178,8 @@ func (service *Service) ensureModelConfigHash(filename string) error {
 // So a lost reload is treated as what it is — a step that needs repeating — rather than a
 // failure to report to the client.
 func (service *Service) loadModelConfig(runtime *backendRuntime, ctx context.Context, modelID string, configFilename string, readiness backendReadiness) error {
+	ctx, cancel := contextForModelLoad(ctx, runtime.backend)
+	defer cancel()
 	var lastErr error
 	for attempt := 1; attempt <= modelLoadAttempts; attempt++ {
 		watch := service.watchBackendReadiness(runtime, readiness)

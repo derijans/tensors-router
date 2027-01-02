@@ -11,6 +11,7 @@ type packageInstall struct {
 	ExtraIndexURL string
 	TorchBackend  string
 	BlockedReason string
+	GGUFPlugin    string
 	Footprint     packageFootprint
 	deviceMissing bool
 }
@@ -49,6 +50,7 @@ func cudaPackageProfile(settings InstallSettings) Profile {
 			Device:        "cuda",
 			Requirement:   "vllm==" + version,
 			ExtraIndexURL: settings.ExtraIndexURL,
+			GGUFPlugin:    ggufPluginFor(version),
 		},
 	}
 }

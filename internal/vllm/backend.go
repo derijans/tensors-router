@@ -18,17 +18,14 @@ type Backend struct {
 	service   Service
 	kind      RuntimeKind
 	configDir string
+	policy    ModelPolicy
 	client    *http.Client
 	mu        sync.Mutex
 	filename  string
 }
 
-func NewBackend(service Service, kind RuntimeKind, configDir ...string) *Backend {
-	directory := ""
-	if len(configDir) > 0 {
-		directory = configDir[0]
-	}
-	backend := &Backend{service: service, kind: kind, configDir: directory}
+func NewBackend(service Service, kind RuntimeKind, configDir string, policy ModelPolicy) *Backend {
+	backend := &Backend{service: service, kind: kind, configDir: configDir, policy: policy}
 	backend.client = &http.Client{
 		Transport: &http.Transport{
 			Proxy:                 nil,
@@ -54,10 +51,7 @@ func (backend *Backend) URL() *url.URL {
 func (backend *Backend) ReloadConfig(ctx context.Context, filename string) error {
 	backend.mu.Lock()
 	defer backend.mu.Unlock()
-	path := filename
-	if backend.configDir != "" && !filepath.IsAbs(path) {
-		path = filepath.Join(backend.configDir, path)
-	}
+	path := backend.configPath(filename)
 	if backend.filename == path && backend.Healthy(ctx) {
 		return nil
 	}
@@ -66,11 +60,70 @@ func (backend *Backend) ReloadConfig(ctx context.Context, filename string) error
 			return err
 		}
 	}
-	_, err := backend.service.Load(ctx, RuntimeLoadRequest{Kind: backend.kind, ConfigPath: path})
-	if err == nil {
-		backend.filename = path
+	if _, err := backend.service.Load(ctx, RuntimeLoadRequest{Kind: backend.kind, ConfigPath: path}); err != nil {
+		backend.stopAbandonedLoad(ctx)
+		if reason := backend.OverriddenIncompatibility(filename); reason != "" {
+			return fmt.Errorf("vllm.allow_incompatible_model was used (%s): %w", reason, err)
+		}
+		return err
 	}
-	return err
+	backend.filename = path
+	return nil
+}
+
+func (backend *Backend) stopAbandonedLoad(ctx context.Context) {
+	if ctx.Err() == nil {
+		return
+	}
+	unloadContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), abandonedLoadUnloadLimit)
+	defer cancel()
+	_ = backend.service.Unload(unloadContext, backend.kind)
+}
+
+func (backend *Backend) LimitsItsOwnLoadTime() bool {
+	return true
+}
+
+func (backend *Backend) configPath(filename string) string {
+	if backend.configDir == "" || filepath.IsAbs(filename) {
+		return filename
+	}
+	return filepath.Join(backend.configDir, filename)
+}
+
+func (backend *Backend) CheckModelConfig(filename string) error {
+	path := backend.configPath(filename)
+	if err := CheckModelConfig(path, backend.policy); err != nil {
+		return err
+	}
+	if err := backend.ggufSupportError(path); err != nil {
+		return modelConfigError(path, err)
+	}
+	return nil
+}
+
+func (backend *Backend) ggufSupportError(path string) error {
+	configuration, err := LoadModelConfig(path)
+	if err != nil || configuration.GGUF == nil {
+		return err
+	}
+	state := backend.service.State(context.Background())
+	if state.LifecycleState != LifecycleReady {
+		return nil
+	}
+	return ggufPluginState{Version: state.GGUFPluginVersion, Error: state.GGUFPluginError}.missingError()
+}
+
+func (backend *Backend) OverriddenIncompatibility(filename string) string {
+	configuration, err := LoadModelConfig(backend.configPath(filename))
+	if err != nil {
+		return ""
+	}
+	return overriddenIncompatibility(configuration)
+}
+
+func (backend *Backend) StartsProcessPerConfig() bool {
+	return true
 }
 
 func (backend *Backend) Restart(ctx context.Context) error {

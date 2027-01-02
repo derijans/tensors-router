@@ -9,6 +9,7 @@ import (
 	"tensors-router/internal/backendmode"
 	routerbenchmark "tensors-router/internal/benchmark"
 	"tensors-router/internal/catalog"
+	"tensors-router/internal/vllm"
 )
 
 const ErrorCodeDuplicateNode = "duplicate_node"
@@ -233,9 +234,16 @@ func localModelRecord(model catalog.Model, backendMode string, location localMod
 		UnresolvedFields: model.UnresolvedFields,
 		AssetFailure:     model.AssetFailure,
 		ServedNames:      append([]string{}, model.ServedNames...),
-		VLLMTask:         model.VLLMTask,
+		VLLMTask:         servedVLLMTask(model.VLLMTask, backendMode),
 		DecisionDefault:  model.DecisionDefault,
 	}
+}
+
+func servedVLLMTask(configuredTask string, backendMode string) string {
+	if configuredTask == "" && backendMode == backendmode.VLLM {
+		return vllm.DefaultTask
+	}
+	return configuredTask
 }
 
 func WithMCPAvailability(models []Model, available bool) []Model {

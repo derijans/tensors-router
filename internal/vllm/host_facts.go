@@ -14,6 +14,7 @@ type HostFacts struct {
 	Glibc                     glibcVersion
 	NUMALibraryMissing        bool
 	VectorInstructionsMissing bool
+	CXXCompilerMissing        bool
 }
 
 type glibcVersion struct {
@@ -38,6 +39,7 @@ func linuxHostFacts(ctx context.Context, architecture string) HostFacts {
 		Glibc:                     installedGlibc(ctx),
 		NUMALibraryMissing:        !sharedLibraryInstalled("libnuma.so.1", sharedLibraryDirectories()),
 		VectorInstructionsMissing: architecture == "amd64" && vectorInstructionsMissing("/proc/cpuinfo"),
+		CXXCompilerMissing:        !executableExists("g++"),
 	}
 }
 

@@ -2,6 +2,7 @@ package vllm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ type ArtifactDownloader interface {
 
 type EnvironmentInstaller interface {
 	Install(context.Context, Profile, map[string]string, string, func(string) error) error
+	InstallGGUFPlugin(ctx context.Context, profile Profile, environmentPath string) error
 }
 
 type SmokeTester interface {
@@ -57,6 +59,8 @@ type Manager struct {
 	worker        *initializationWorker
 	active        activeEnvironment
 	runtimes      map[RuntimeKind]*runtimeProcess
+	pendingLoads  map[RuntimeKind]*pendingLoad
+	startLimits   startLimits
 	closed        bool
 	workers       sync.WaitGroup
 	closeWait     time.Duration
@@ -90,6 +94,8 @@ type activeEnvironment struct {
 	DeviceMissing   bool     `json:"device_missing,omitempty"`
 	DeviceUnusable  bool     `json:"device_unusable,omitempty"`
 	Proof           string   `json:"proof,omitempty"`
+
+	GGUFPlugin ggufPluginState `json:"gguf_plugin,omitzero"`
 }
 
 func (active activeEnvironment) installedByJob(jobID string) bool {
@@ -132,12 +138,14 @@ func NewManager(options ManagerOptions) (*Manager, error) {
 	}
 	background, stopBackground := context.WithCancel(context.Background())
 	manager := &Manager{
-		options:   options,
-		dataDir:   dataDir,
-		runtimes:  map[RuntimeKind]*runtimeProcess{},
-		closeWait: 10 * time.Second,
-		now:       time.Now,
-		jobWriter: writeJSONAtomic,
+		options:      options,
+		dataDir:      dataDir,
+		runtimes:     map[RuntimeKind]*runtimeProcess{},
+		pendingLoads: map[RuntimeKind]*pendingLoad{},
+		startLimits:  defaultStartLimits(),
+		closeWait:    10 * time.Second,
+		now:          time.Now,
+		jobWriter:    writeJSONAtomic,
 
 		environmentLeases: map[string]int{},
 		background:        background,
@@ -152,7 +160,7 @@ func NewManager(options ManagerOptions) (*Manager, error) {
 	if manager.options.UnverifiedPackages == nil {
 		manager.options.UnverifiedPackages = unverifiedPackagesForThisHost
 	}
-	if err := manager.loadPersistentState(); err != nil {
+	if err := errors.Join(manager.clearRuntimeTemporaryDirectory(), manager.loadPersistentState()); err != nil {
 		stopBackground()
 		return nil, err
 	}

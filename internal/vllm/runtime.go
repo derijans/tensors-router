@@ -15,10 +15,11 @@ import (
 )
 
 type runtimeProcess struct {
-	status RuntimeStatus
-	child  RuntimeChild
-	logs   *boundedLog
-	config RuntimeLoadRequest
+	status   RuntimeStatus
+	child    RuntimeChild
+	logs     *boundedLog
+	activity *startActivity
+	config   RuntimeLoadRequest
 
 	releaseEnvironment func()
 }
@@ -57,6 +58,8 @@ func (manager *Manager) Load(ctx context.Context, request RuntimeLoadRequest) (R
 	if staleSocketPath != "" {
 		_ = os.Remove(staleSocketPath)
 	}
+	ctx, finishLoad := manager.beginLoad(ctx, request.Kind)
+	defer finishLoad()
 
 	configuration, err := LoadModelConfig(request.ConfigPath)
 	if err != nil {
@@ -66,8 +69,18 @@ func (manager *Manager) Load(ctx context.Context, request RuntimeLoadRequest) (R
 	if err := manager.validateModelSecurityPolicy(configuration); err != nil {
 		return RuntimeStatus{}, err
 	}
+	if configuration.GGUF != nil {
+		if err := errors.Join(active.GGUFPlugin.missingError(), checkGGUFModel(configuration)); err != nil {
+			return RuntimeStatus{}, err
+		}
+	}
 	if err := VerifySnapshot(configuration.Snapshot); err != nil {
 		return RuntimeStatus{}, err
+	}
+	if configuration.GGUF != nil {
+		if err := configuration.GGUF.verify(); err != nil {
+			return RuntimeStatus{}, err
+		}
 	}
 	for _, adapter := range configuration.StaticAdapters {
 		if err := VerifySnapshot(SnapshotIdentity{Path: adapter.Path, TreeDigest: adapter.TreeDigest}); err != nil {
@@ -83,20 +96,25 @@ func (manager *Manager) Load(ctx context.Context, request RuntimeLoadRequest) (R
 		return RuntimeStatus{}, fmt.Errorf("vLLM runtime requires Unix-domain socket support")
 	}
 	_ = os.Remove(socketPath)
-	logs := newBoundedLog(maximumRuntimeLogBytes)
+	if err := ctx.Err(); err != nil {
+		return RuntimeStatus{}, err
+	}
+	logs, activity := newBoundedLog(maximumRuntimeLogBytes), newStartActivity()
 	executable, arguments, environment, err := runtimeLaunchCommand(active, configuration, socketPath, manager.options.AllowDynamicLoRA, manager.currentLaunchOptions(), manager.options.OCIRunAsImageUser)
 	if err != nil {
 		return RuntimeStatus{}, err
 	}
-	child, err := manager.options.RuntimeLauncher.Start(context.Background(), executable, arguments, environment, active.Path, logs)
+	environment = manager.withRuntimeTemporaryDirectory(active.InstallMethod, environment)
+	child, err := manager.options.RuntimeLauncher.Start(context.Background(), executable, arguments, environment, active.Path, io.MultiWriter(logs, activity))
 	if err != nil {
 		return RuntimeStatus{}, fmt.Errorf("start vLLM %s runtime: %w", request.Kind, err)
 	}
 	process := &runtimeProcess{
-		status: RuntimeStatus{Kind: request.Kind, Running: true, SocketPath: socketPath, ModelID: primaryServedName(configuration), Version: active.VLLMVersion},
-		child:  child,
-		logs:   logs,
-		config: request,
+		status:   RuntimeStatus{Kind: request.Kind, Running: true, SocketPath: socketPath, ModelID: primaryServedName(configuration), Version: active.VLLMVersion},
+		child:    child,
+		logs:     logs,
+		activity: activity,
+		config:   request,
 
 		releaseEnvironment: releaseEnvironment,
 	}
@@ -162,6 +180,7 @@ func runtimeLaunchCommand(active activeEnvironment, configuration VLLMModelConfi
 			return "", nil, nil, err
 		}
 		environment := packageRuntimeEnvironment(active.InstallMethod, active.ProfileID, isolatedRuntimeEnvironmentWithOptions(active.Path, configuration.Snapshot.Path, launchOptions))
+		environment = append(environment, active.GGUFPlugin.environment(configuration)...)
 		if dynamicLoRA {
 			environment = append(environment, "VLLM_ALLOW_RUNTIME_LORA_UPDATING=True")
 		}
@@ -235,63 +254,7 @@ func validateOCIMountPath(path string) error {
 }
 
 func (manager *Manager) validateModelSecurityPolicy(configuration VLLMModelConfig) error {
-	if configuration.TrustRemoteCode && !manager.options.AllowTrustRemoteCode {
-		return fmt.Errorf("trust_remote_code requires explicit administrator configuration")
-	}
-	if configuration.TrustRequestMMKwargs && !manager.options.AllowTrustRequestMMKwargs {
-		return fmt.Errorf("trust_request_mm_kwargs requires explicit administrator configuration")
-	}
-	if len(configuration.ExternalToolServers) > 0 && !manager.options.AllowExternalTools {
-		return fmt.Errorf("external tool servers require explicit administrator configuration")
-	}
-	return nil
-}
-
-func (manager *Manager) waitForRuntimeSocket(ctx context.Context, kind RuntimeKind, process *runtimeProcess) (RuntimeStatus, error) {
-	deadline := time.NewTimer(2 * time.Minute)
-	defer deadline.Stop()
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		if validatePrivateSocket(process.status.SocketPath) == nil {
-			if err := os.Chmod(process.status.SocketPath, 0o600); err != nil {
-				return RuntimeStatus{}, fmt.Errorf("secure vLLM socket: %w", err)
-			}
-			probeContext, cancel := context.WithTimeout(ctx, 2*time.Second)
-			err := probeRuntimeHealth(probeContext, process.status.SocketPath)
-			cancel()
-			if err == nil {
-				manager.mu.Lock()
-				if manager.runtimes[kind] == process {
-					process.status.Healthy = true
-				}
-				status := process.status
-				manager.mu.Unlock()
-				return status, nil
-			}
-		}
-		manager.mu.Lock()
-		running := manager.runtimes[kind] == process && process.status.Running
-		exitError := process.status.Error
-		// watchRuntime captures the runtime's own output when it exits. Without it
-		// this reports a bare exit status and the reason the process died - a missing
-		// accelerator library, a bad serve argument, an out-of-memory kill - is lost.
-		exitLogs := process.status.Logs
-		manager.mu.Unlock()
-		if !running {
-			if strings.TrimSpace(exitLogs) != "" {
-				return RuntimeStatus{}, fmt.Errorf("vLLM %s runtime exited before health check succeeded: %s: %s", kind, exitError, exitLogs)
-			}
-			return RuntimeStatus{}, fmt.Errorf("vLLM %s runtime exited before health check succeeded: %s", kind, exitError)
-		}
-		select {
-		case <-ctx.Done():
-			return RuntimeStatus{}, ctx.Err()
-		case <-deadline.C:
-			return RuntimeStatus{}, fmt.Errorf("vLLM %s runtime did not pass private /health check", kind)
-		case <-ticker.C:
-		}
-	}
+	return manager.options.modelPolicy().Check(configuration)
 }
 
 func (manager *Manager) Restart(ctx context.Context, kind RuntimeKind) (RuntimeStatus, error) {
@@ -313,6 +276,7 @@ func (manager *Manager) Unload(ctx context.Context, kind RuntimeKind) error {
 		return err
 	}
 	manager.mu.Lock()
+	manager.cancelPendingLoadLocked(kind)
 	process := manager.runtimes[kind]
 	if process == nil {
 		manager.mu.Unlock()

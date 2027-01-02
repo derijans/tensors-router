@@ -153,6 +153,8 @@ type NodeStateBackend struct {
 	InstallDeviceMissing     bool                `json:"install_device_missing,omitempty"`
 	InstallDeviceUnusable    bool                `json:"install_device_unusable,omitempty"`
 	InstallProof             string              `json:"install_proof,omitempty"`
+	GGUFPluginVersion        string              `json:"gguf_plugin_version,omitempty"`
+	GGUFPluginError          string              `json:"gguf_plugin_error,omitempty"`
 	LastInstallError         string              `json:"last_install_error,omitempty"`
 	Error                    string              `json:"error,omitempty"`
 	Retryable                bool                `json:"retryable,omitempty"`

@@ -23,7 +23,8 @@ func (runtime *serveRuntime) createBackendFamilies() error {
 	if err != nil {
 		return err
 	}
-	for mode, family := range vllmBackendFamilies(runtime.vllm, runtime.cfg.Models.ConfigDir) {
+	modelPolicy := vllmClientConfig(runtime.arguments.configPath, runtime.cfg.VLLM).ModelPolicy()
+	for mode, family := range vllmBackendFamilies(runtime.vllm, runtime.cfg.Models.ConfigDir, modelPolicy) {
 		families[mode] = family
 	}
 	runtime.backendFamilies = families

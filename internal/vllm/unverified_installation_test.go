@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -67,10 +68,11 @@ func TestDownloadedInterpreterSurvivesPromotionThroughTheManager(t *testing.T) {
 	if staged, err := os.ReadDir(filepath.Join(harness.options.DataDir, "staging")); err != nil || len(staged) != 0 {
 		t.Fatalf("staging was not cleared: %v %v", staged, err)
 	}
-	if len(runner.commands) != 2 {
-		t.Fatalf("expected venv and pip install, got %#v", runner.commands)
+	uvCommands := slices.DeleteFunc(runner.commands, func(command recordedCommand) bool { return filepath.Base(command.name) != "uv" })
+	if len(uvCommands) != 3 {
+		t.Fatalf("expected venv, vLLM and GGUF plugin install, got %#v", uvCommands)
 	}
-	for _, command := range runner.commands {
+	for _, command := range uvCommands {
 		if environmentVariable(command.environment, "UV_OFFLINE") != "" || environmentVariable(command.environment, "UV_NO_CONFIG") != "1" {
 			t.Fatalf("unexpected uv environment %v", command.environment)
 		}

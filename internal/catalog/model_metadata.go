@@ -101,7 +101,7 @@ func applyVLLMMetadata(model *Model, metadata configMetadata) {
 		model.VLLMTask = strings.ToLower(strings.TrimSpace(metadata.VLLM.Runner))
 	}
 	if model.VLLMTask == "" || model.VLLMTask == "auto" {
-		model.VLLMTask = "generate"
+		model.VLLMTask = vllm.DefaultTask
 	}
 	servedNames := append([]string{}, metadata.VLLM.ServedNames...)
 	for _, adapter := range metadata.VLLM.StaticAdapters {

@@ -142,14 +142,25 @@ func (registry *Registry) Models() []Model {
 }
 
 func (registry *Registry) ConfigDisabled(nodeID string, filename string) bool {
+	return registry.modelOfConfig(nodeID, filename).Disabled
+}
+
+func (registry *Registry) ConfigBackendMode(nodeID string, filename string) string {
+	return registry.modelOfConfig(nodeID, filename).BackendMode
+}
+
+func (registry *Registry) modelOfConfig(nodeID string, filename string) Model {
+	if registry == nil {
+		return Model{}
+	}
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
 	for _, model := range registry.view {
 		if model.NodeID == nodeID && model.Filename == filename {
-			return model.Disabled
+			return model
 		}
 	}
-	return false
+	return Model{}
 }
 
 func (registry *Registry) Revision() uint64 {

@@ -117,13 +117,13 @@ func resolveOptionalVLLMPath(baseDirectory string, value string) string {
 	return resolveVLLMPath(baseDirectory, value)
 }
 
-func vllmBackendFamilies(service vllm.Service, configDirectory string) map[string]proxy.BackendFamilyConfig {
+func vllmBackendFamilies(service vllm.Service, configDirectory string, policy vllm.ModelPolicy) map[string]proxy.BackendFamilyConfig {
 	if service == nil {
 		return nil
 	}
-	generation := vllm.NewBackend(service, vllm.RuntimeGeneration, configDirectory)
-	pooling := vllm.NewBackend(service, vllm.RuntimePooling, configDirectory)
-	speech := vllm.NewBackend(service, vllm.RuntimeSpeech, configDirectory)
+	generation := vllm.NewBackend(service, vllm.RuntimeGeneration, configDirectory, policy)
+	pooling := vllm.NewBackend(service, vllm.RuntimePooling, configDirectory, policy)
+	speech := vllm.NewBackend(service, vllm.RuntimeSpeech, configDirectory, policy)
 	return map[string]proxy.BackendFamilyConfig{
 		proxy.BackendModeVLLM: {
 			TextBackend:          generation,

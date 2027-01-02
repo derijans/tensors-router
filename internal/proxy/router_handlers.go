@@ -257,6 +257,8 @@ func (service *Service) loadPublicModel(ctx context.Context, publicID string) er
 		}
 		defer release()
 		if route.Remote {
+			ctx, cancel := contextForRemoteModelLoad(ctx, modelBackendMode)
+			defer cancel()
 			return service.clusterClient.Load(ctx, route.NodeURL, route.LocalID)
 		}
 		return service.loadLocalModel(ctx, route.PublicID, route.LocalID)

@@ -21,6 +21,9 @@ func LoadModelConfig(path string) (VLLMModelConfig, error) {
 		return VLLMModelConfig{}, err
 	}
 	configuration.Snapshot.Path = ResolveModelPath(filepath.Dir(path), configuration.Snapshot.Path)
+	if configuration.GGUF != nil {
+		configuration.GGUF.Path = ResolveModelPath(filepath.Dir(path), configuration.GGUF.Path)
+	}
 	for index := range configuration.StaticAdapters {
 		configuration.StaticAdapters[index].Path = ResolveModelPath(filepath.Dir(path), configuration.StaticAdapters[index].Path)
 	}
@@ -39,17 +42,20 @@ func ParseModelConfig(content []byte) (VLLMModelConfig, error) {
 	if envelope.BackendMode != "" && envelope.BackendMode != BackendID {
 		return VLLMModelConfig{}, fmt.Errorf("model config backend_mode must be vllm")
 	}
-	if len(envelope.VLLM) == 0 {
-		return VLLMModelConfig{}, fmt.Errorf("model config vllm section is required")
+	if len(envelope.VLLM) == 0 || bytes.Equal(envelope.VLLM, []byte("null")) {
+		return VLLMModelConfig{}, missingSectionError(content)
 	}
 	decoder = json.NewDecoder(bytes.NewReader(envelope.VLLM))
 	decoder.DisallowUnknownFields()
 	var configuration VLLMModelConfig
 	if err := decoder.Decode(&configuration); err != nil {
-		return VLLMModelConfig{}, fmt.Errorf("decode vLLM section: %w", err)
+		return VLLMModelConfig{}, sectionDecodeError(err)
 	}
 	if err := requireJSONEOF(decoder); err != nil {
 		return VLLMModelConfig{}, err
+	}
+	if configuration.GGUF != nil && *configuration.GGUF == (GGUFWeights{}) {
+		configuration.GGUF = nil
 	}
 	if err := ValidateModelConfig(configuration); err != nil {
 		return VLLMModelConfig{}, err

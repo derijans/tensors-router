@@ -11,7 +11,11 @@ const (
 	TaskFamilySpeech
 )
 
-const tokenEmbeddingTask = "token_embed"
+const (
+	DefaultTask = "generate"
+
+	tokenEmbeddingTask = "token_embed"
+)
 
 var taskFamilies = map[string]TaskFamily{
 	"generate":           TaskFamilyGeneration,
