@@ -112,6 +112,14 @@ describe("what is installed", () => {
     expect(installationText(ready({install_proof: "serving"}))).not.toContain("not proven");
   });
 
+  it("says for CUDA whether GGUF files can be loaded, and why not", () => {
+    const markup = (overrides: Partial<NodeStateBackend>): string => SafeHTML.render(renderNodeStateSnapshot("atlas", {node_id: "atlas", backends: [ready({install_device: "cuda", install_proof: "import", ...overrides})], active_requests: []}, ""));
+    expect(markup({gguf_plugin_version: "0.0.5"})).toContain("GGUF files: supported (experimental).");
+    expect(markup({gguf_plugin_error: "no <matching> distribution"})).toContain("could not be added. no &lt;matching&gt; distribution");
+    expect(markup({})).toContain("Install CUDA again");
+    expect(markup({install_device: "cpu"})).not.toContain("GGUF");
+  });
+
   it("does not repeat the device of install time once it knows the current one", () => {
     const markup = SafeHTML.render(renderNodeStateSnapshot("atlas", {node_id: "atlas", backends: [ready({install_device: "cuda", install_proof: "import", selected_profile: "cuda", detected_profile: "cpu"})], active_requests: []}, ""));
     expect(markup).not.toContain("Detected: cpu");

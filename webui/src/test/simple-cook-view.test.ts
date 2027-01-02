@@ -8,6 +8,7 @@ function choiceRow(value: string): SimpleFieldRow {
     label: "Decision Model Type",
     control: {kind: "choice", value, choices: ["auto", "none", "d3"]},
     comparisonClass: "compare-none",
+    hasFieldValues: true,
     hasModelValues: false,
     virtual: false
   };

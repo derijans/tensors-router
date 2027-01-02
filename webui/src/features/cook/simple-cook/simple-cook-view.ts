@@ -2,7 +2,7 @@ import { backendModeLabels, backendModeOrDefault, backendModes } from "../../../
 import { jinjaKwargsPrecedenceKey } from "../../../domain/option-keys";
 import { unloadPolicies, unloadPolicyKey, unloadPolicyLabels } from "../../../domain/unload-policy";
 import { type SafeHTML, html } from "../../../lib/safe-html";
-import { attributeFlag } from "../../../ui/attributes";
+import { attributeFlag, attributes } from "../../../ui/attributes";
 import { closeButton } from "../../../ui/buttons";
 import { emptyState } from "../../../ui/empty-state";
 import { optionElement } from "../../../ui/select";
@@ -14,14 +14,15 @@ export type SimpleFieldControl =
   | {kind: "backend-mode"; value: string}
   | {kind: "unload-policy"; values: string[]}
   | {kind: "jinja-precedence"; value: string}
-  | {kind: "choice"; value: string; choices: string[]}
-  | {kind: "text"; value: string; choices: string[]; datalistID: string};
+  | {kind: "choice"; value: string; choices: readonly string[]}
+  | {kind: "text"; value: string; choices: readonly string[]; datalistID: string; placeholder?: string};
 
 export interface SimpleFieldRow {
   key: string;
   label: string;
   control: SimpleFieldControl;
   comparisonClass: string;
+  hasFieldValues: boolean;
   hasModelValues: boolean;
   virtual: boolean;
 }
@@ -47,6 +48,9 @@ export function configSectionMarkup(view: ConfigSectionView): SafeHTML {
 }
 
 export function fieldRowMarkup(row: SimpleFieldRow): SafeHTML {
+  const valuesButton = row.hasFieldValues
+    ? html`<button class="field-tool" type="button" title="Values other configs use" data-field-values="${row.key}">Values</button>`
+    : "";
   const modelButton = row.hasModelValues
     ? html`<button class="field-tool" type="button" title="Values used with the same model file" data-field-model-values="${row.key}">Model</button>`
     : "";
@@ -60,7 +64,7 @@ export function fieldRowMarkup(row: SimpleFieldRow): SafeHTML {
         ${fieldControlMarkup(row.key, row.control, row.virtual)}
       </div>
       <div class="field-buttons">
-        <button class="field-tool" type="button" title="Values other configs use" data-field-values="${row.key}">Values</button>
+        ${valuesButton}
         ${modelButton}
         ${row.virtual ? "" : closeButton(`Remove ${row.key}`, {title: "Remove field", "data-remove-simple-field": row.key})}
       </div>
@@ -95,7 +99,7 @@ function fieldControlMarkup(key: string, control: SimpleFieldControl, virtual: b
       return strictChoiceSelect(key, control.value, control.choices);
     case "text":
       return html`
-        <input data-simple-field="${key}" list="${control.datalistID}" value="${control.value}">
+        <input data-simple-field="${key}" list="${control.datalistID}" value="${control.value}"${attributes({placeholder: control.placeholder})}>
         <datalist id="${control.datalistID}">
           ${control.choices.map(choice => html`<option value="${choice}"></option>`)}
         </datalist>

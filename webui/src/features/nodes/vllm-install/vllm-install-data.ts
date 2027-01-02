@@ -98,6 +98,19 @@ function proofText(backend: NodeStateBackend, device: string): string {
   return "Installed, not proven to serve: only the import was checked.";
 }
 
+export function ggufSupportText(backend: NodeStateBackend): string {
+  if (!backend.install_proof || backend.install_device !== "cuda") {
+    return "";
+  }
+  if (backend.gguf_plugin_version) {
+    return "GGUF files: supported (experimental).";
+  }
+  if (backend.gguf_plugin_error) {
+    return `GGUF files: not supported, because the plugin could not be added. ${backend.gguf_plugin_error}`;
+  }
+  return "GGUF files: not supported by this installation. Install CUDA again to add the support.";
+}
+
 function withLowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }

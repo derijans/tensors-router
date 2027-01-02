@@ -19,6 +19,7 @@ import { loadSimpleConfig, startUnsavedDraft } from "./simple-cook-draft";
 import { renderConfigEditor, renderFieldSidebar, renderSimpleCook } from "./simple-cook-render";
 import { selectedConfig, selectedNode } from "./simple-cook-selection";
 import { importedConfigNameStem, parseImportedOptions } from "./simple-cook-import-data";
+import { editVLLMSection, type VLLMField, vllmFieldForKey, vllmSectionKey, withoutVLLMField } from "./vllm-section-data";
 
 type ConfigSubmitter = (request: ConfigFileRequest) => Promise<ConfigFileResponse>;
 
@@ -99,12 +100,20 @@ export function updateSimpleField(target: EventTarget | null): void {
   }
   if (target instanceof HTMLSelectElement && target.dataset.simpleBackendMode !== undefined) {
     state.simpleCook.fields[backendModeKey] = target.value;
+    if (target.value === "vllm") {
+      state.simpleCook.openSections = [...new Set([...state.simpleCook.openSections, vllmSectionKey])];
+    }
     invalidateAcceptedConversions();
     renderSimpleCook();
     return;
   }
   const key = target.dataset.simpleField;
   if (!key) {
+    return;
+  }
+  const vllmField = vllmFieldForKey(key);
+  if (vllmField) {
+    updateVLLMField(vllmField, target.value);
     return;
   }
   if (target instanceof HTMLSelectElement && target.multiple) {
@@ -119,8 +128,24 @@ export function updateSimpleField(target: EventTarget | null): void {
   renderSimpleCook();
 }
 
+function updateVLLMField(field: VLLMField, text: string): void {
+  const {section, parsed} = editVLLMSection(state.simpleCook.fields, field, text);
+  state.simpleCook.fields[vllmSectionKey] = section;
+  if (parsed) {
+    recordConversion("quick", field.key, parsed);
+  } else {
+    discardConversion("quick", field.key);
+  }
+  renderSimpleCook();
+}
+
 export function removeSimpleField(key: string): void {
-  delete state.simpleCook.fields[key];
+  const vllmField = vllmFieldForKey(key);
+  if (vllmField) {
+    state.simpleCook.fields[vllmSectionKey] = withoutVLLMField(state.simpleCook.fields, vllmField);
+  } else {
+    delete state.simpleCook.fields[key];
+  }
   if (key === jinjaKwargsKey) {
     delete state.simpleCook.fields[jinjaKwargsPrecedenceKey];
   }

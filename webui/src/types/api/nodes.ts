@@ -13,6 +13,7 @@ export interface NodeInventory {
   files: FileRecord[];
   build_version?: string;
   api_certificate?: SecurityApiCertificateState;
+  vllm?: {ready: boolean};
   error?: string;
 }
 
@@ -71,6 +72,8 @@ export interface NodeStateBackend {
   install_device_missing?: boolean;
   install_device_unusable?: boolean;
   install_proof?: string;
+  gguf_plugin_version?: string;
+  gguf_plugin_error?: string;
   last_install_error?: string;
   launch_options?: BackendLaunchOptions;
   error?: string;

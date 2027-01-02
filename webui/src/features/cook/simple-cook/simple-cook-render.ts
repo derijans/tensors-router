@@ -15,6 +15,7 @@ import { configLabel, nodeLabel, safeID, sectionLabels, sectionModelKeys } from 
 import { syncSimpleCookSelection } from "./simple-cook-draft";
 import { addableFieldDefinitions, addableFieldLabel, effectiveFieldValue, fieldCountLabel, fieldMatchesFilter, isVirtualField, simpleCookFieldGroups } from "./simple-cook-fields-data";
 import { fieldRenderContext, selectedConfig, selectedNode, simpleBackendMode } from "./simple-cook-selection";
+import { type VLLMField, vllmFieldForKey } from "./vllm-section-data";
 import { type SimpleFieldControl, type SimpleFieldRow, configSectionMarkup, fieldRowMarkup, fieldSidebarMarkup } from "./simple-cook-view";
 import { comparisonClass, fieldChoices, sidebarValueRows, strictChoices } from "./simple-cook-field-values-data";
 
@@ -31,7 +32,7 @@ export function renderConfigEditor(): void {
   const context = fieldRenderContext();
   const backendMode = context.backendMode;
   const openSections = new Set(state.simpleCook.openSections);
-  const sections = simpleCookFieldGroups(fields, optionDefinition).flatMap(group => {
+  const sections = simpleCookFieldGroups(fields, optionDefinition, backendMode).flatMap(group => {
     const keys = group.keys.filter(key => fieldMatchesFilter(key, effectiveFieldValue(fields, key, backendMode), state.simpleCook.fieldFilter));
     if (keys.length === 0) {
       return [];
@@ -76,14 +77,34 @@ function renderAddFieldSelect(): void {
 }
 
 function fieldRow(key: string, value: JsonValue | undefined, section: string, context: FieldRenderContext): SimpleFieldRow {
+  const vllmField = vllmFieldForKey(key);
+  if (vllmField) {
+    return vllmFieldRow(vllmField, value);
+  }
   const definition = optionDefinition(key);
   return {
     key,
     label: definition?.name || key,
     control: fieldControl(key, value, fieldChoices(key, definition, context), Boolean(strictChoices(definition, context.backendMode))),
     comparisonClass: comparisonClass(key, section, context),
+    hasFieldValues: true,
     hasModelValues: Boolean(sectionModelKeys[section]),
     virtual: isVirtualField(state.simpleCook.fields, key)
+  };
+}
+
+function vllmFieldRow(field: VLLMField, value: JsonValue | undefined): SimpleFieldRow {
+  const text = optionValueText(value);
+  return {
+    key: field.key,
+    label: field.label,
+    control: field.choices
+      ? {kind: "choice", value: text, choices: field.choices}
+      : {kind: "text", value: text, choices: field.suggestions ?? [], datalistID: `field-values-${safeID(field.key)}`, ...(field.placeholder ? {placeholder: field.placeholder} : {})},
+    comparisonClass: "compare-none",
+    hasFieldValues: false,
+    hasModelValues: false,
+    virtual: value === undefined
   };
 }
 

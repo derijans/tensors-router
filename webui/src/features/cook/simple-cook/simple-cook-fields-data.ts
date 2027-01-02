@@ -5,6 +5,7 @@ import { unloadPolicyKey } from "../../../domain/unload-policy";
 import { normalizedQuery } from "../../../lib/text";
 import type { FieldGroup, JsonValue, OptionDefinition, Options } from "../../../types";
 import { groupedFieldKeys, sectionLabels } from "./simple-cook-data";
+import { vllmFieldForKey, vllmFields, vllmFieldValue, vllmSectionKey } from "./vllm-section-data";
 
 export const primaryRuntimeKeys = [backendModeKey, unloadPolicyKey];
 
@@ -13,13 +14,18 @@ const virtualFieldDefaults: Record<string, JsonValue> = {
   [jinjaKwargsPrecedenceKey]: "config"
 };
 
-export function simpleCookFieldGroups(fields: Options, definitionForKey: (key: string) => OptionDefinition | undefined): FieldGroup[] {
+export function simpleCookFieldGroups(fields: Options, definitionForKey: (key: string) => OptionDefinition | undefined, backendMode: string): FieldGroup[] {
+  const usesVLLM = backendMode === "vllm";
+  const separateKeys = usesVLLM ? [...primaryRuntimeKeys, vllmSectionKey] : primaryRuntimeKeys;
   const groups = groupedFieldKeys(fields, definitionForKey)
     .map(group => ({
       ...group,
-      keys: withJinjaPrecedenceKey(group.keys.filter(key => !primaryRuntimeKeys.includes(key)))
+      keys: withJinjaPrecedenceKey(group.keys.filter(key => !separateKeys.includes(key)))
     }))
     .filter(group => group.keys.length > 0);
+  if (usesVLLM) {
+    groups.unshift({section: vllmSectionKey, keys: [...vllmFields.map(field => field.key), vllmSectionKey]});
+  }
   const runtimeGroup = groups.find(group => group.section === "runtime");
   if (runtimeGroup) {
     runtimeGroup.keys = [...primaryRuntimeKeys, ...runtimeGroup.keys];
@@ -29,7 +35,7 @@ export function simpleCookFieldGroups(fields: Options, definitionForKey: (key: s
 }
 
 export function isVirtualField(fields: Options, key: string): boolean {
-  return (key === backendModeKey || key === jinjaKwargsPrecedenceKey) && !Object.hasOwn(fields, key);
+  return (key === backendModeKey || key === jinjaKwargsPrecedenceKey || key === vllmSectionKey) && !Object.hasOwn(fields, key);
 }
 
 export function effectiveFieldValue(fields: Options, key: string, backendMode: string): JsonValue | undefined {
@@ -38,6 +44,10 @@ export function effectiveFieldValue(fields: Options, key: string, backendMode: s
   }
   if (key === backendModeKey) {
     return backendMode;
+  }
+  const vllmField = vllmFieldForKey(key);
+  if (vllmField) {
+    return vllmFieldValue(fields, vllmField);
   }
   return virtualFieldDefaults[key];
 }

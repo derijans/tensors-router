@@ -11,6 +11,7 @@ export const sectionLabels: Record<string, string> = {
   embed: "Embed",
   voice: "Voice",
   music: "Music",
+  vllm: "vLLM",
   runtime: "Runtime",
   other: "Other"
 };

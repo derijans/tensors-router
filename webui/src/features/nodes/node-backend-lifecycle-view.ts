@@ -5,7 +5,7 @@ import { formatBytes } from "../../lib/format-bytes";
 import { errorText, mutedText } from "../../ui/text";
 import { indeterminateProgress, progressBar } from "../../ui/progress";
 import { lifecycleReason } from "./nodes-data";
-import { installationText, phaseText } from "./vllm-install/vllm-install-data";
+import { ggufSupportText, installationText, phaseText } from "./vllm-install/vllm-install-data";
 import { installLabel } from "./vllm-install/vllm-install-view";
 import { button } from "../../ui/buttons";
 import { checkbox } from "../../ui/form";
@@ -101,8 +101,10 @@ export function renderRuntimeIdentity(backend: NodeStateBackend): SafeHTML {
   ].filter(Boolean);
   const identity = rows.length > 0 ? mutedText(rows.map(identitySpan), "div", "node-backend-runtime") : "";
   const installed = installation ? html`<p class="node-backend-installation">${installation}</p>` : emptyHTML;
+  const ggufText = ggufSupportText(backend);
+  const ggufSupport = ggufText ? mutedText(ggufText, "p", "node-backend-gguf") : emptyHTML;
   const unverifiedWarning = backend.manifest_trust === "unverified" ? errorText("Unverified install: the packages come from public package indexes and were not checked against a signed or pinned list", "p", "node-backend-unverified") : "";
-  return html`${installed}${identity}${unverifiedWarning}`;
+  return html`${installed}${ggufSupport}${identity}${unverifiedWarning}`;
 }
 
 function identitySpan(value: string): SafeHTML {
